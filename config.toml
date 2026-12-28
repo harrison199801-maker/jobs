@@ -95,12 +95,6 @@ name = "독립기념관"
 source = "alio"
 
 [[institution]]
-name = "한국해양수산개발원"
-source = "alio"
-# 공고가 많은 곳이라 너무 많이 오면 아래 줄의 #을 지워 좁히세요
-# title_any = ["독도", "영토", "안보", "국제"]
-
-[[institution]]
 name = "국립외교원"
 source = "gojobs"
 # 외교안보연구소 연구원 등 연구 관련 공고만 받습니다 (미화·경비 등 제외). 전부 받으려면 이 줄을 지우세요.
@@ -146,7 +140,7 @@ title_any = ["연구"]
 name = "국가정책연구포털(NKIS)"
 source = "web"
 url = "https://www.nkis.re.kr/recruitment_list.do"
-row_labels = ["통일연구원", "대외경제정책연구원", "한국해양수산개발원"]
+row_labels = ["통일연구원", "대외경제정책연구원"]
 row_deadline = true
 
 # 공지사항 게시판에서 구분이 '채용공고'인 글만 봅니다
