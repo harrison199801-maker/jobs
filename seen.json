@@ -1,0 +1,79 @@
+{
+ "seen": {
+  "alio:308136": "2026-12-28",
+  "alio:308138": "2026-12-28",
+  "alio:308139": "2026-12-28",
+  "alio:308140": "2026-12-28",
+  "alio:308247": "2026-12-28",
+  "alio:308348": "2026-12-28",
+  "t:150a857917809bf0": "2026-12-28",
+  "t:4f2a71df18a42eb2": "2026-12-28",
+  "t:861e1736534b5e00": "2026-12-28",
+  "t:ca8bba559deae739": "2026-12-28",
+  "t:d0d98155d0a29777": "2026-12-28",
+  "t:fc3c5715a3d10b33": "2026-12-28"
+ },
+ "web_baselined": [],
+ "board": {
+  "t:ca8bba559deae739": {
+   "inst": "한국학중앙연구원",
+   "title": "2027년도 한국학중앙연구원 연구처 청년인턴 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308348",
+   "deadline": "2027-01-08",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true
+  },
+  "t:d0d98155d0a29777": {
+   "inst": "한국학중앙연구원",
+   "title": "2027년 한국학중앙연구원 장서각 보존처리 청년인턴 공개채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308247",
+   "deadline": "2027-01-11",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true
+  },
+  "t:fc3c5715a3d10b33": {
+   "inst": "한국해양수산개발원",
+   "title": "2027년 한국해양수산개발원 제1차 무기계약직 공무직(안전관리자) 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308140",
+   "deadline": "2027-01-25",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true
+  },
+  "t:150a857917809bf0": {
+   "inst": "한국해양수산개발원",
+   "title": "2027년 한국해양수산개발원 제1차 정규직 행정직 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308139",
+   "deadline": "2027-01-07",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true
+  },
+  "t:4f2a71df18a42eb2": {
+   "inst": "한국해양수산개발원",
+   "title": "2027년 한국해양수산개발원 제1차 정규직 연구직(석사) 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308138",
+   "deadline": "2027-01-07",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true
+  },
+  "t:861e1736534b5e00": {
+   "inst": "한국해양수산개발원",
+   "title": "2027년 한국해양수산개발원 제1차 정규직 연구직(박사) 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308136",
+   "deadline": "2027-01-07",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true
+  }
+ }
+}
