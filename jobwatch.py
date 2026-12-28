@@ -97,11 +97,18 @@ class Posting:
     title: str
     url: str
     deadline: str = ""  # YYYY-MM-DD
+    raw_inst: str = ""  # API가 알려준 실제 기관명
+    via: str = ""       # 모아 보는 게시판에서 왔을 때 그 게시판 이름 (예: 국가정책연구포털)
 
     @property
     def title_key(self) -> str:
-        """같은 공고가 잡알리오와 나라일터에 모두 올라와도 한 번만 알리기 위한 값."""
-        t = re.sub(r"\W", "", self.title)
+        """같은 공고가 잡알리오·나라일터·게시판 여러 곳에 올라와도 한 번만 알리기 위한 값.
+        [기관명] 같은 말머리와 기관 이름은 빼고 비교합니다."""
+        t = re.sub(r"\[[^\]]*\]", "", self.title)
+        for word in {self.institution, self.raw_inst}:
+            if word:
+                t = t.replace(word, "")
+        t = re.sub(r"\W", "", t)
         return "t:" + hashlib.sha1(f"{self.institution}|{t}".encode()).hexdigest()[:16]
 
 
@@ -210,8 +217,10 @@ class Matcher:
         """알릴 공고면 표시할 기관 이름을, 아니면 None을 돌려줍니다."""
         if any(x in title for x in self.exclude):
             return None
-        haystack = f"{inst_name} {title}"
         for inst in self.insts:
+            # 기본은 기관명에서만 찾습니다. 제목에 다른 기관 이름이 언급된 공고가 섞이지 않게요.
+            # (다른 기관 명의로 올라오는 곳은 config에 match_title = true)
+            haystack = f"{inst_name} {title}" if inst.get("match_title") else inst_name
             if any(m in haystack for m in inst["match"]):
                 need = inst.get("title_any")
                 if need and not any(w in title for w in need):
@@ -265,7 +274,7 @@ def alio_postings(rows: list[dict], matcher: Matcher) -> list[Posting]:
             uid=f"alio:{sn or short_hash(inst + title)}",
             source="alio", institution=label, title=title,
             url=ALIO_VIEW.format(sn) if sn else "https://job.alio.go.kr",
-            deadline=iso_date(pick(it, ALIO_FIELDS["deadline"])),
+            deadline=iso_date(pick(it, ALIO_FIELDS["deadline"])), raw_inst=inst,
         ))
     return out
 
@@ -298,45 +307,48 @@ def parse_gojobs(content: bytes) -> tuple[list[dict], int, str, str]:
 
 
 def fetch_gojobs(cfg: dict, key: str, limit: int | None = None) -> list[dict]:
-    """나라일터 서버가 접속을 끊는 경우가 있어, 실패하면 호출 방식을 바꿔 다시 시도합니다."""
+    """나라일터 API는 해외(GitHub 서버)에서 부르면 응답이 느리거나 끊길 때가 많습니다. 그래서
+    최근 며칠치만 받고, 요청마다 https와 http를 번갈아 시도하며,
+    중간에 막히면 거기까지 받은 공고는 버리지 않고 씁니다."""
     g = cfg["gojobs"]
-    days = int(cfg["settings"].get("lookback_days", 21))
-    https_url = GOJOBS_URL
-    http_url = GOJOBS_URL.replace("https://", "http://", 1)
-    ways = [  # (설명, 주소, 한 번에 받을 개수, 며칠치)
-        ("기본 호출", https_url, 100, days),
-        ("작은 단위로 나눠 받기", https_url, 20, min(days, 10)),
-        ("http 주소로 받기", http_url, 50, min(days, 14)),
-    ]
-    failures = []
-    for n, (label, url, size, span) in enumerate(ways):
-        try:
-            rows = _fetch_gojobs_with(g, key, url, size, span, limit, first_tries=3 if n == 0 else 2)
-            if n:
-                print(f"나라일터: 다른 방법({label})으로 받았습니다.")
-            return rows
-        except RuntimeError as e:
-            msg = scrub(str(e))
-            if "오류 " in msg and "접속 실패" not in msg:
-                raise  # 인증키·파라미터 문제는 방식을 바꿔도 같으니 바로 알립니다
-            failures.append(f"{label}: {msg}")
-            print(f"나라일터: {label} 실패, 다른 방법으로 다시 시도합니다.", file=sys.stderr)
-    raise RuntimeError("나라일터 서버에 접속하지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다. ("
-                       + " / ".join(failures) + ")")
-
-
-def _fetch_gojobs_with(g: dict, key: str, url: str, size: int, span: int,
-                       limit: int | None, first_tries: int) -> list[dict]:
+    days = int(g.get("lookback_days", 5))
+    size = int(g.get("page_size", 50))
+    budget = float(g.get("time_budget_sec", 240))
     fmt = g.get("date_format", "%Y%m%d")
     end = today_kst()
-    start = end - timedelta(days=span)
+    start = end - timedelta(days=days)
+    urls = [GOJOBS_URL, GOJOBS_URL.replace("https://", "http://", 1)]
+    prefer = 0
+    started = time.monotonic()
     rows: list[dict] = []
     ids: set[str] = set()
-    for page in range(1, 151):
+    for page in range(1, 101):
         params = {"serviceKey": key, "Begin_de": start.strftime(fmt), "End_de": end.strftime(fmt),
                   "pageNo": page, "numOfRows": size}
         params.update(g.get("extra_params", {}))
-        r = http_get(url, params, "나라일터 API", tries=first_tries if page == 1 else 3, timeout=40)
+        r, last_error = None, ""
+        for attempt in range(4):
+            if time.monotonic() - started > budget:
+                last_error = last_error or "시간 제한 초과"
+                break
+            url = urls[(prefer + attempt) % 2]
+            try:
+                r = http_get(url, params, "나라일터 API", tries=1, timeout=30)
+                prefer = urls.index(url)  # 잘 되는 주소를 다음 요청에도 먼저 씁니다
+                break
+            except RuntimeError as e:
+                msg = str(e)
+                if "오류 " in msg and "접속 실패" not in msg:
+                    raise  # 인증키·파라미터 문제는 다시 해도 같으니 바로 알립니다
+                last_error = msg
+                time.sleep(2)
+        if r is None:
+            if rows:
+                print(f"나라일터: {page}쪽에서 응답이 없어, 받은 데까지({len(rows)}건)만 씁니다.", file=sys.stderr)
+                break
+            short = re.sub(r"\s+", " ", last_error)[:160]
+            raise RuntimeError("나라일터 서버가 응답하지 않았습니다. 해외에서 접속이 느린 것으로 보이며, "
+                               f"다음 실행 때 다시 시도합니다. ({short})")
         check_gateway(r.text, "나라일터 API")
         batch, total, code, msg = parse_gojobs(r.content)
         if limit is not None and not batch:
@@ -352,10 +364,9 @@ def _fetch_gojobs_with(g: dict, key: str, url: str, size: int, span: int,
                 added += 1
         if limit is not None and len(rows) >= limit:
             return rows[:limit]
-        # 페이지 크기 파라미터가 무시되더라도 새 공고가 안 나올 때까지 넘깁니다
         if not batch or added == 0 or (total and len(rows) >= total):
             break
-        time.sleep(0.3)  # 서버에 부담을 주지 않도록 조금씩 쉬어 갑니다
+        time.sleep(0.5)
     return rows
 
 
@@ -383,33 +394,82 @@ def gojobs_postings(rows: list[dict], matcher: Matcher) -> list[Posting]:
             uid=f"gojobs:{idx or short_hash(inst + title)}",
             source="gojobs", institution=label, title=title,
             url=link or (GOJOBS_VIEW.format(idx) if idx else "https://www.gojobs.go.kr"),
-            deadline=iso_date(pick(it, GOJOBS_FIELDS["deadline"])),
+            deadline=iso_date(pick(it, GOJOBS_FIELDS["deadline"])), raw_inst=inst,
         ))
     return out
 
 
 # ── 홈페이지 게시판 ──────────────────────────────────────────
 
-def fetch_web(inst: dict, default_keywords: list[str]) -> list[Posting]:
-    """게시판 페이지에서 '채용·모집·공고' 같은 단어가 들어간 링크를 모읍니다.
-    사이트마다 구조가 달라도 동작하도록 링크 글자만 봅니다."""
+DATE_RE = re.compile(r"(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})")
+
+
+def _row_of(a):
+    """링크가 들어 있는 목록 한 줄(표의 tr이나 목록의 li)을 찾습니다."""
+    for parent in a.parents:
+        if parent.name in ("tr", "li"):
+            return parent
+        if parent.name in ("table", "ul", "ol", "body"):
+            break
+    return a
+
+
+def _iso(match: tuple) -> str:
+    y, m, d = match
+    return f"{y}-{int(m):02d}-{int(d):02d}"
+
+
+def fetch_web(inst: dict, default_keywords: list[str], today: date | None = None) -> list[Posting]:
+    """게시판 페이지에서 공고로 보이는 링크를 모읍니다.
+    사이트마다 구조가 달라도 동작하도록 링크 글자와, 그 링크가 있는 줄의 글자만 봅니다.
+
+    config에서 기관마다 쓸 수 있는 설정:
+      link_keywords : 링크 글자에 이 말이 있어야 공고로 봅니다 (빈 목록이면 모든 링크)
+      title_any     : 링크 글자에 이 말 중 하나가 있어야 합니다
+      row_any       : 그 줄(구분·기관 칸 포함)에 이 말 중 하나가 있어야 합니다
+      row_labels    : 모아 보는 게시판용. 줄에 들어 있는 기관 이름으로 표시하고, 없으면 건너뜁니다
+      row_deadline  : true면 그 줄의 날짜를 마감일로 씁니다"""
     url = inst["url"]
+    today = today or today_kst()
     r = http_get(url, label=inst["name"])
     if not r.encoding or r.encoding.lower() == "iso-8859-1":
         r.encoding = r.apparent_encoding
     soup = BeautifulSoup(r.text, "html.parser")
     keywords = [k.lower() for k in inst.get("link_keywords", default_keywords)]
+    title_any = inst.get("title_any", [])
+    row_any = inst.get("row_any", [])
+    labels = inst.get("row_labels", [])
     out, uids = [], set()
     for a in soup.find_all("a"):
         text = " ".join(a.get_text(" ", strip=True).split())
-        if len(text) < 6 or not any(k in text.lower() for k in keywords):
+        if len(text) < 6:
             continue
+        if keywords and not any(k in text.lower() for k in keywords):
+            continue
+        if title_any and not any(w in text for w in title_any):
+            continue
+        row_text = " ".join(_row_of(a).get_text(" ", strip=True).split())
+        if row_any and not any(w in row_text for w in row_any):
+            continue
+        label = inst["name"]
+        if labels:
+            hit = next((x for x in labels if x in row_text), None)
+            if not hit:
+                continue
+            label = hit
+        dates = DATE_RE.findall(row_text)
+        deadline = _iso(dates[-1]) if (dates and inst.get("row_deadline")) else ""
+        if deadline and deadline < today.isoformat():
+            continue  # 이미 마감된 줄
         href = (a.get("href") or "").strip()
         link = url if (not href or href.startswith(("javascript", "#"))) else urljoin(url, href)
-        uid = "web:" + hashlib.sha1(f"{inst['name']}|{text}".encode()).hexdigest()[:16]
+        # 같은 제목으로 다시 올린 공고도 구분되도록 줄의 날짜를 함께 씁니다
+        stamp = _iso(dates[0]) if dates else ""
+        uid = "web:" + hashlib.sha1(f"{inst['name']}|{text}|{stamp}".encode()).hexdigest()[:16]
         if uid not in uids:
             uids.add(uid)
-            out.append(Posting(uid, "web", inst["name"], text[:150], link))
+            via = inst["name"] if labels else ""
+            out.append(Posting(uid, "web", label, text[:150], link, deadline, via=via))
     return out
 
 
@@ -424,7 +484,7 @@ def dday(deadline: str, today: date) -> str:
 
 
 def meta_line(p: Posting, today: date) -> str:
-    parts = [SOURCE_LABEL[p.source]]
+    parts = [p.via or SOURCE_LABEL[p.source]]
     if p.deadline:
         parts.append(f"마감 {p.deadline}")
         parts.append(dday(p.deadline, today))
@@ -581,10 +641,17 @@ def update_board(board: dict, found: list[Posting], new: list[Posting], today: d
     t = today.isoformat()
     first_run = not board
     new_uids = {p.uid for p in new}
+    by_url = {(e.get("source"), e.get("url")): k for k, e in board.items()}
     for p in found:
+        old_key = by_url.get((p.source, p.url))
+        if p.title_key not in board and old_key and p.source != "web":
+            board[p.title_key] = board.pop(old_key)  # 비교 방식이 바뀐 예전 항목을 새 이름으로 옮깁니다
         entry = board.get(p.title_key)
         if entry:
             entry["last_seen"] = t
+            entry["inst"] = p.institution
+            if p.raw_inst:
+                entry["raw_inst"] = p.raw_inst
             if p.deadline and not entry.get("deadline"):
                 entry["deadline"] = p.deadline
             continue
@@ -592,24 +659,40 @@ def update_board(board: dict, found: list[Posting], new: list[Posting], today: d
             continue  # 게시판에 예전부터 있던 글은 웹페이지에 올리지 않습니다
         board[p.title_key] = {
             "inst": p.institution, "title": p.title, "url": p.url, "deadline": p.deadline,
-            "source": p.source, "first_seen": t, "last_seen": t,
+            "source": p.source, "first_seen": t, "last_seen": t, "raw_inst": p.raw_inst,
+            **({"via": p.via} if p.via else {}),
             # 처음 실행 때 모인 공고는 '새 공고'로 표시하지 않습니다
             **({"initial": True} if first_run else {}),
         }
 
 
-def write_site(cfg: dict, board: dict, errors: list[str], today: date) -> None:
+def write_site(cfg: dict, board: dict, errors: list[str], today: date, matcher: Matcher) -> None:
     if not TEMPLATE_PATH.exists():
         return
     t = today.isoformat()
     recent = (today - timedelta(days=2)).isoformat()  # 출처 하나가 잠깐 실패해도 목록이 비지 않게
     web_window = (today - timedelta(days=30)).isoformat()
-    jobs = [
-        e for e in board.values()
-        if e.get("last_seen", "") >= recent
-        and (not e.get("deadline") or e["deadline"] >= t)
-        and (e.get("source") != "web" or e.get("first_seen", "") >= web_window)
-    ]
+    week = (today - timedelta(days=7)).isoformat()
+
+    def visible(e: dict) -> bool:
+        if e.get("deadline") and e["deadline"] < t:
+            return False
+        source, last = e.get("source"), e.get("last_seen", "")
+        if source in ("alio", "gojobs"):
+            # 지금 설정으로 다시 걸러서, 기관 목록을 바꾸면 홈페이지에도 바로 반영되게 합니다
+            if "raw_inst" not in e:
+                return False
+            label = matcher.label(e["raw_inst"], e.get("title", ""))
+            if not label:
+                return False
+            e["inst"] = label
+        if source == "gojobs":  # 나라일터는 최근 며칠치만 다시 받으므로 마감일까지 계속 보여줍니다
+            return bool(e.get("deadline")) or last >= week
+        if source == "web":
+            return last >= recent and e.get("first_seen", "") >= web_window
+        return last >= recent
+
+    jobs = [e for e in board.values() if visible(e)]
     failed = []
     for err in errors:
         name = err.split(":")[0] if ":" in err else "공공데이터포털 API"
@@ -617,7 +700,10 @@ def write_site(cfg: dict, board: dict, errors: list[str], today: date) -> None:
             failed.append(name)
     notice = (f"이번 확인에서 {', '.join(failed)} 목록을 읽지 못했습니다. "
               "그 출처는 직전에 확인한 공고까지 보여줍니다.") if failed else ""
-    active = [i for i in cfg["institution"] if i["source"] != "web" or i.get("url")]
+    active = set()
+    for i in cfg["institution"]:
+        if i["source"] != "web" or i.get("url"):
+            active.update(i.get("row_labels") or [i["name"]])
     data = {
         "title": cfg["site"].get("title", "채용공고 모아보기"),
         "generated": datetime.now(KST).isoformat(timespec="minutes"),
@@ -653,7 +739,8 @@ def probe(cfg: dict) -> None:
             print(f"\n=== {inst['name']} (홈페이지) ===")
             try:
                 for p in fetch_web(inst, default_kw)[:10]:
-                    print(f"- {p.title}\n  {p.url}")
+                    extra = f" ({p.institution})" if p.via else ""
+                    print(f"- {p.title}{extra}  {p.deadline}\n  {p.url}")
             except Exception as e:
                 print(scrub(str(e)))
 
@@ -664,6 +751,10 @@ def main() -> int:
     ap.add_argument("--probe", action="store_true", help="API 응답 필드 확인")
     ap.add_argument("--test-notify", action="store_true", help="가짜 공고로 알림 시험")
     args = ap.parse_args()
+    try:
+        sys.stdout.reconfigure(line_buffering=True)  # GitHub Actions 기록에 순서대로 찍히게
+    except Exception:
+        pass
 
     cfg = load_config()
     today = today_kst()
@@ -684,6 +775,25 @@ def main() -> int:
     found: list[Posting] = []
     errors: list[str] = []
 
+    source_ok = state.setdefault("source_ok", {})
+    reported = state.setdefault("error_reported", {})
+    recent_ok = (today - timedelta(days=2)).isoformat()
+    week_ago = (today - timedelta(days=7)).isoformat()
+
+    def failed(src: str, msg: str) -> None:
+        """실패를 기록합니다. 최근에 잘 되던 곳의 일시적 실패나, 이번 주에 이미 알린 실패는 메일로 보내지 않습니다."""
+        if source_ok.get(src, "") >= recent_ok:
+            print("경고(일시적, 알림 생략):", msg, file=sys.stderr)
+        elif reported.get(src, "") >= week_ago:
+            print("경고(이번 주에 이미 알림):", msg, file=sys.stderr)
+        else:
+            errors.append(msg)
+            reported[src] = today.isoformat()
+
+    def succeeded(src: str) -> None:
+        source_ok[src] = today.isoformat()
+        reported.pop(src, None)
+
     if matcher.insts or matcher.extra:
         try:
             key = service_key()
@@ -691,24 +801,28 @@ def main() -> int:
             errors.append(str(e))
             key = ""
         if key:
-            for name, fetch, convert in (("잡알리오", fetch_alio, alio_postings),
-                                         ("나라일터", fetch_gojobs, gojobs_postings)):
+            for name, src, fetch, convert in (("잡알리오", "alio", fetch_alio, alio_postings),
+                                              ("나라일터", "gojobs", fetch_gojobs, gojobs_postings)):
+                if src == "gojobs" and not cfg["gojobs"].get("enabled", True):
+                    continue
                 try:
                     rows = fetch(cfg, key)
                     ps = convert(rows, matcher)
                     print(f"{name}: 공고 {len(rows)}건 확인, 관심 공고 {len(ps)}건")
                     found += ps
+                    succeeded(src)
                 except Exception as e:
-                    errors.append(f"{name}: {scrub(str(e))}")
+                    failed(src, f"{name}: {scrub(str(e))}")
 
     default_kw = cfg["settings"].get("link_keywords", ["채용", "모집", "공고"])
     for inst in cfg["institution"]:
         if inst["source"] != "web" or not inst.get("url"):
             continue
         try:
-            ps = fetch_web(inst, default_kw)
+            ps = fetch_web(inst, default_kw, today)
+            succeeded("web:" + inst["name"])
         except Exception as e:
-            errors.append(f"{inst['name']}: {scrub(str(e))}")
+            failed("web:" + inst["name"], f"{inst['name']}: {scrub(str(e))}")
             continue
         if inst["name"] not in state["web_baselined"]:
             # 처음 보는 게시판은 예전 글이 한꺼번에 오지 않도록 기억만 해 둡니다
@@ -729,9 +843,10 @@ def main() -> int:
         taken |= keys
         new.append(p)
     for p in found:  # 아직 보이는 공고는 날짜를 갱신해서 잊지 않게 합니다
-        seen[p.uid] = seen[p.title_key] = today.isoformat()
+        seen[p.uid] = today.isoformat()
+        seen.setdefault(p.title_key, today.isoformat())  # 제목 비교용은 처음 본 날만 기억합니다
     update_board(state["board"], found, new, today)
-    write_site(cfg, state["board"], errors, today)
+    write_site(cfg, state["board"], errors, today, matcher)
 
     order = {i["name"]: n for n, i in enumerate(cfg["institution"])}
     new.sort(key=lambda p: (order.get(p.institution, 999), p.deadline or "9999-99-99"))

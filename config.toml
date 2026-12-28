@@ -31,6 +31,12 @@ exclude_title = ["합격자", "합격예정자", "결과 발표", "결과발표"
 extra_title_keywords = ["외교안보", "국제정치", "동북아"]
 
 [gojobs]
+# 나라일터는 해외(GitHub)에서 응답이 느려 최근 며칠치만 받습니다. 받은 공고는 마감일까지 홈페이지에 남습니다.
+enabled = true
+lookback_days = 5
+page_size = 50
+# 나라일터에 쓸 최대 시간(초). 넘으면 받은 데까지만 씁니다.
+time_budget_sec = 240
 # 나라일터 API에 보내는 공고 등록일 형식
 date_format = "%Y%m%d"
 
@@ -44,8 +50,9 @@ date_format = "%Y%m%d"
 # source = "gojobs"  나라일터(정부기관)   ┘ 어느 쪽에 올라와도 잡습니다.
 # source = "web"     홈페이지 게시판. url에 채용 게시판 주소를 넣어야 동작합니다.
 #
-# match     : 기관명이나 제목에 이 글자가 있으면 이 기관 공고로 봅니다 (여러 개 가능)
-# title_any : 적어 두면 제목에 이 말 중 하나가 있을 때만 알립니다
+# match       : 기관명에 이 글자가 있으면 이 기관 공고로 봅니다 (여러 개 가능)
+# match_title : true로 두면 제목에서도 찾습니다 (다른 기관 명의로 올라오는 곳만)
+# title_any   : 적어 두면 제목에 이 말 중 하나가 있을 때만 알립니다
 # 위에 있는 기관이 먼저 맞춰지므로, 넓은 이름(예: 외교부)은 좁은 이름 뒤에 둡니다.
 
 # 정부가 동북아역사재단·한국학중앙연구원·한국고전번역원 통합을 추진 중이라
@@ -96,6 +103,8 @@ source = "alio"
 [[institution]]
 name = "국립외교원"
 source = "gojobs"
+# 외교안보연구소 연구원 등 연구 관련 공고만 받습니다 (미화·경비 등 제외). 전부 받으려면 이 줄을 지우세요.
+title_any = ["연구"]
 
 [[institution]]
 name = "국사편찬위원회"
@@ -105,11 +114,15 @@ source = "gojobs"
 name = "국방부 군사편찬연구소"
 source = "gojobs"
 match = ["군사편찬연구소"]
+# 국방부·국방대학교 명의로 올라오는 경우가 있어 제목에서도 찾습니다
+match_title = true
 
 [[institution]]
 name = "국방대 안보문제연구소"
 source = "gojobs"
 match = ["안보문제연구소"]
+# 국방부·국방대학교 명의로 올라오는 경우가 있어 제목에서도 찾습니다
+match_title = true
 
 [[institution]]
 name = "외교부 (연구직)"
@@ -118,22 +131,47 @@ match = ["외교부"]
 title_any = ["연구"]
 
 
-# ── 홈페이지 게시판 (API가 없는 곳) ──────────────────────
-# 각 기관 홈페이지에서 채용 게시판을 열고, 주소창의 주소를 url에 붙여넣으세요.
+# ── 홈페이지 게시판 ───────────────────────────────────────
 # url이 비어 있으면 건너뜁니다. 처음 확인할 때는 기존 글을 알리지 않고 기억만 합니다.
-# 게시판이 자바스크립트로 그려지는 사이트는 이 방식으로 읽히지 않을 수 있습니다
-# (python jobwatch.py --probe 로 링크가 잡히는지 확인).
+# 기관마다 쓸 수 있는 설정 (자세한 설명은 jobwatch.py의 fetch_web 참고)
+#   link_keywords : 링크 글자에 이 말이 있어야 공고로 봄 (기본값은 위 settings의 link_keywords)
+#   title_any     : 링크 글자에 이 말 중 하나가 있어야 함
+#   row_any       : 그 줄(구분 칸 등)에 이 말 중 하나가 있어야 함
+#   row_labels    : 여러 기관을 모아 둔 게시판에서 이 기관들 줄만 골라 그 기관 이름으로 표시
+#   row_deadline  : true면 그 줄의 날짜를 마감일로 씀
 
+# 경제·인문사회연구회 소관 연구기관 채용을 모아 둔 게시판.
+# 통일연구원·대외경제정책연구원은 잡알리오에도 올라오는데, 같은 공고는 한 번만 알립니다.
+[[institution]]
+name = "국가정책연구포털(NKIS)"
+source = "web"
+url = "https://www.nkis.re.kr/recruitment_list.do"
+row_labels = ["통일연구원", "대외경제정책연구원", "한국해양수산개발원"]
+row_deadline = true
+
+# 공지사항 게시판에서 구분이 '채용공고'인 글만 봅니다
+[[institution]]
+name = "동북아역사재단"
+source = "web"
+url = "http://nahf.or.kr/web/portal/bbs/1978/list"
+row_any = ["채용공고"]
+
+# 공지 게시판에 원고모집·입찰공고가 섞여 있어 '채용'이 들어간 글만 봅니다
 [[institution]]
 name = "국가안보전략연구원"
 source = "web"
-url = ""
+url = "https://www.inss.re.kr/news/bbs/news_list.do"
+link_keywords = ["채용"]
 
+# 모집공고 게시판에 청년아카데미 모집이 섞여 있어 채용·초빙 글만 봅니다
 [[institution]]
 name = "세종연구소"
 source = "web"
-url = ""
+url = "https://www.sejong.org/web/boad/1/egolist.php?bd=73"
+link_keywords = ["채용", "초빙"]
 
+# 자동 접속을 막아 두어 여기서는 확인할 수 없습니다.
+# 사람인에서 '관심기업'으로 등록하면 새 공고를 메일로 받을 수 있어요.
 [[institution]]
 name = "아산정책연구원"
 source = "web"

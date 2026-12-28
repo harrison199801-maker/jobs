@@ -281,7 +281,7 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
     if (j.isNew) t.appendChild(el("span", "badge", "새 공고"));
     li.appendChild(t);
     var w = el("div", "when", j.deadline ? md(j.deadline) + " 마감" : "공고문에서 확인");
-    w.appendChild(el("span", "src", SRC[j.source] || j.source));
+    w.appendChild(el("span", "src", j.via || SRC[j.source] || j.source));
     li.appendChild(w);
     return li;
   }
