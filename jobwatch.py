@@ -67,7 +67,7 @@ ALIO_FIELDS = {
 GOJOBS_FIELDS = {
     "id": ["idx", "empmnsn", "sn", "seq"],
     "title": ["title", "sj", "pblancSj", "pblancNm", "empmnTtl", "subject", "ttl"],
-    "inst": ["insttNm", "instNm", "orgNm", "deptNm", "agencyNm"],
+    "inst": ["insttName", "insttNm", "instNm", "orgNm", "deptNm", "agencyNm"],
     "deadline": ["endDe", "rceptEndDe", "pblancEndDe", "closeDe", "endDate", "rcptEndDe"],
     "url": ["url", "link", "detailUrl", "linkUrl"],
 }
@@ -146,11 +146,12 @@ def check_gateway(text: str, label: str) -> None:
         raise RuntimeError(f"{label} 오류 {code}. {GATEWAY_HINTS.get(code, '')}".strip())
 
 
-def http_get(url: str, params: dict | None = None, label: str = "") -> requests.Response:
+def http_get(url: str, params: dict | None = None, label: str = "",
+             tries: int = 3, timeout: int = 25) -> requests.Response:
     last: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(tries):
         try:
-            r = requests.get(url, params=params, headers=HEADERS, timeout=25)
+            r = requests.get(url, params=params, headers=HEADERS, timeout=timeout)
             if r.status_code >= 400:
                 check_gateway(r.text, label or url)
                 r.raise_for_status()
@@ -297,18 +298,45 @@ def parse_gojobs(content: bytes) -> tuple[list[dict], int, str, str]:
 
 
 def fetch_gojobs(cfg: dict, key: str, limit: int | None = None) -> list[dict]:
+    """나라일터 서버가 접속을 끊는 경우가 있어, 실패하면 호출 방식을 바꿔 다시 시도합니다."""
     g = cfg["gojobs"]
     days = int(cfg["settings"].get("lookback_days", 21))
+    https_url = GOJOBS_URL
+    http_url = GOJOBS_URL.replace("https://", "http://", 1)
+    ways = [  # (설명, 주소, 한 번에 받을 개수, 며칠치)
+        ("기본 호출", https_url, 100, days),
+        ("작은 단위로 나눠 받기", https_url, 20, min(days, 10)),
+        ("http 주소로 받기", http_url, 50, min(days, 14)),
+    ]
+    failures = []
+    for n, (label, url, size, span) in enumerate(ways):
+        try:
+            rows = _fetch_gojobs_with(g, key, url, size, span, limit, first_tries=3 if n == 0 else 2)
+            if n:
+                print(f"나라일터: 다른 방법({label})으로 받았습니다.")
+            return rows
+        except RuntimeError as e:
+            msg = scrub(str(e))
+            if "오류 " in msg and "접속 실패" not in msg:
+                raise  # 인증키·파라미터 문제는 방식을 바꿔도 같으니 바로 알립니다
+            failures.append(f"{label}: {msg}")
+            print(f"나라일터: {label} 실패, 다른 방법으로 다시 시도합니다.", file=sys.stderr)
+    raise RuntimeError("나라일터 서버에 접속하지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다. ("
+                       + " / ".join(failures) + ")")
+
+
+def _fetch_gojobs_with(g: dict, key: str, url: str, size: int, span: int,
+                       limit: int | None, first_tries: int) -> list[dict]:
     fmt = g.get("date_format", "%Y%m%d")
     end = today_kst()
-    start = end - timedelta(days=days)
+    start = end - timedelta(days=span)
     rows: list[dict] = []
     ids: set[str] = set()
-    for page in range(1, 61):
+    for page in range(1, 151):
         params = {"serviceKey": key, "Begin_de": start.strftime(fmt), "End_de": end.strftime(fmt),
-                  "pageNo": page, "numOfRows": 100}
+                  "pageNo": page, "numOfRows": size}
         params.update(g.get("extra_params", {}))
-        r = http_get(GOJOBS_URL, params, "나라일터 API")
+        r = http_get(url, params, "나라일터 API", tries=first_tries if page == 1 else 3, timeout=40)
         check_gateway(r.text, "나라일터 API")
         batch, total, code, msg = parse_gojobs(r.content)
         if limit is not None and not batch:
@@ -327,6 +355,7 @@ def fetch_gojobs(cfg: dict, key: str, limit: int | None = None) -> list[dict]:
         # 페이지 크기 파라미터가 무시되더라도 새 공고가 안 나올 때까지 넘깁니다
         if not batch or added == 0 or (total and len(rows) >= total):
             break
+        time.sleep(0.3)  # 서버에 부담을 주지 않도록 조금씩 쉬어 갑니다
     return rows
 
 
