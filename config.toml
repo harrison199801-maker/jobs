@@ -1,0 +1,165 @@
+# 채용공고 알리미 설정
+# 고친 뒤 GitHub에 다시 올리면 다음 실행부터 반영됩니다.
+
+[settings]
+# 며칠 전 등록된 공고까지 볼지. 늘리면 API 호출이 늘어납니다.
+lookback_days = 21
+# 확인한 공고를 며칠 동안 기억할지 (lookback_days의 2배 이상으로 자동 보정)
+keep_days = 90
+# 홈페이지 게시판에서 이 단어가 들어간 링크만 공고로 봅니다
+link_keywords = ["채용", "모집", "공고", "초빙", "recruit"]
+
+[notify]
+# "email" 또는 "discord"
+method = "email"
+# 지메일: smtp.gmail.com / 465    네이버: smtp.naver.com / 465
+smtp_host = "smtp.gmail.com"
+smtp_port = 465
+# 새 공고가 없는 날에도 "없음" 메일을 받을지
+send_when_empty = false
+# 어떤 출처를 확인하지 못했을 때 메일로 알려줄지
+notify_errors = true
+
+[site]
+# 웹페이지 맨 위에 보일 제목
+title = "채용공고 모아보기"
+
+[filters]
+# 제목에 이 말이 있으면 알리지 않습니다 (합격자 발표, 일정 안내 등)
+exclude_title = ["합격자", "합격예정자", "결과 발표", "결과발표", "전형 결과", "면접시험 계획", "시험장소"]
+# 아래 기관 목록에 없어도, 제목에 이 말이 있으면 같이 알립니다
+extra_title_keywords = ["외교안보", "국제정치", "동북아"]
+
+[gojobs]
+# 나라일터 API에 보내는 공고 등록일 형식
+date_format = "%Y%m%d"
+
+[gojobs.extra_params]
+# 공공데이터포털 참고문서에 필수 파라미터가 더 있으면 여기에 적으세요.
+# 예) Sort_order = "1"
+
+
+# ── 기관 목록 ─────────────────────────────────────────────
+# source = "alio"    잡알리오(공공기관)   ┐ 둘 다 API로 확인하고,
+# source = "gojobs"  나라일터(정부기관)   ┘ 어느 쪽에 올라와도 잡습니다.
+# source = "web"     홈페이지 게시판. url에 채용 게시판 주소를 넣어야 동작합니다.
+#
+# match     : 기관명이나 제목에 이 글자가 있으면 이 기관 공고로 봅니다 (여러 개 가능)
+# title_any : 적어 두면 제목에 이 말 중 하나가 있을 때만 알립니다
+# 위에 있는 기관이 먼저 맞춰지므로, 넓은 이름(예: 외교부)은 좁은 이름 뒤에 둡니다.
+
+# 정부가 동북아역사재단·한국학중앙연구원·한국고전번역원 통합을 추진 중이라
+# 통합 기관 이름(가칭)으로 올라오는 공고도 잡히게 미리 넣어 둡니다.
+[[institution]]
+name = "한국학역사고전연구원(통합 예정)"
+source = "alio"
+match = ["한국학역사고전연구원"]
+
+[[institution]]
+name = "동북아역사재단"
+source = "alio"
+
+[[institution]]
+name = "통일연구원"
+source = "alio"
+
+[[institution]]
+name = "대외경제정책연구원"
+source = "alio"
+
+[[institution]]
+name = "한국국방연구원"
+source = "alio"
+
+[[institution]]
+name = "한국국제교류재단"
+source = "alio"
+
+[[institution]]
+name = "한국학중앙연구원"
+source = "alio"
+
+[[institution]]
+name = "한국고전번역원"
+source = "alio"
+
+[[institution]]
+name = "독립기념관"
+source = "alio"
+
+[[institution]]
+name = "한국해양수산개발원"
+source = "alio"
+# 공고가 많은 곳이라 너무 많이 오면 아래 줄의 #을 지워 좁히세요
+# title_any = ["독도", "영토", "안보", "국제"]
+
+[[institution]]
+name = "국립외교원"
+source = "gojobs"
+
+[[institution]]
+name = "국사편찬위원회"
+source = "gojobs"
+
+[[institution]]
+name = "국방부 군사편찬연구소"
+source = "gojobs"
+match = ["군사편찬연구소"]
+
+[[institution]]
+name = "국방대 안보문제연구소"
+source = "gojobs"
+match = ["안보문제연구소"]
+
+[[institution]]
+name = "외교부 (연구직)"
+source = "gojobs"
+match = ["외교부"]
+title_any = ["연구"]
+
+
+# ── 홈페이지 게시판 (API가 없는 곳) ──────────────────────
+# 각 기관 홈페이지에서 채용 게시판을 열고, 주소창의 주소를 url에 붙여넣으세요.
+# url이 비어 있으면 건너뜁니다. 처음 확인할 때는 기존 글을 알리지 않고 기억만 합니다.
+# 게시판이 자바스크립트로 그려지는 사이트는 이 방식으로 읽히지 않을 수 있습니다
+# (python jobwatch.py --probe 로 링크가 잡히는지 확인).
+
+[[institution]]
+name = "국가안보전략연구원"
+source = "web"
+url = ""
+
+[[institution]]
+name = "세종연구소"
+source = "web"
+url = ""
+
+[[institution]]
+name = "아산정책연구원"
+source = "web"
+url = ""
+
+[[institution]]
+name = "동아시아연구원"
+source = "web"
+url = ""
+
+[[institution]]
+name = "니어재단"
+source = "web"
+url = ""
+
+[[institution]]
+name = "최종현학술원"
+source = "web"
+url = ""
+
+[[institution]]
+name = "제주평화연구원"
+source = "web"
+url = ""
+
+[[institution]]
+name = "한국국가전략연구원"
+source = "web"
+url = ""

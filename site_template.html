@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>채용공고 모아보기</title>
+<meta name="claude:search" content="외교안보·국제정치·역사 분야 연구기관의 접수 중인 채용공고를 마감일순으로 모아 보여주는 게시판입니다. 검색, 기관별 필터, 새 공고와 마감 임박 보기로 공고를 좁힐 수 있습니다. 공문서 장부처럼 가는 줄로 나뉜 목록이고, 마감이 사흘 안으로 남은 공고는 붉은 도장 모양으로 표시됩니다. 채용 알리미, 공고 대장, 잡보드와 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #F6F7F5;
+  --ink: #1D2740;
+  --muted: #5B6476;
+  --rule: #D6DAE0;
+  --rule-strong: #1D2740;
+  --seal: #C4342A;
+  --new: #2F5D8C;
+  --field: #FFFFFF;
+  --serif: "Hahmlet", "AppleMyungjo", "Batang", "Noto Serif KR", serif;
+  --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #151B2C; --ink: #E6E9EF; --muted: #9AA3B5; --rule: #2B3450;
+    --rule-strong: #C9CFDA; --seal: #F06A5E; --new: #8DB6E3; --field: #1C2338;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #151B2C; --ink: #E6E9EF; --muted: #9AA3B5; --rule: #2B3450;
+  --rule-strong: #C9CFDA; --seal: #F06A5E; --new: #8DB6E3; --field: #1C2338;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--sans); font-size: 16px; line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+  word-break: keep-all; overflow-wrap: break-word;
+}
+.wrap { max-width: 880px; margin: 0 auto; padding: 52px 24px 72px; }
+
+header h1 {
+  font-family: var(--serif); font-weight: 700;
+  font-size: clamp(32px, 6vw, 48px); line-height: 1.12; letter-spacing: -0.015em;
+  margin: 0 0 14px;
+}
+.lede { margin: 0; color: var(--muted); max-width: 42em; }
+.lede strong { color: var(--ink); font-weight: 600; }
+.notice { margin: 22px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--seal); font-size: 14px; }
+.notice:empty { display: none; }
+
+.controls { margin: 40px 0 14px; display: grid; gap: 16px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.search input {
+  width: 100%; font: inherit; padding: 12px 14px;
+  border: 1px solid var(--rule); border-radius: 2px;
+  background: var(--field); color: var(--ink);
+}
+.search input::placeholder { color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; justify-content: space-between; }
+.seg { display: flex; gap: 20px; }
+.seg button {
+  font: inherit; font-size: 15px; background: none; border: 0; padding: 6px 0;
+  color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+}
+.seg button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.seg .n { font-variant-numeric: tabular-nums; margin-left: 5px; font-weight: 400; color: var(--muted); }
+.picks { display: flex; gap: 10px; flex-wrap: wrap; }
+select {
+  font: inherit; font-size: 15px; padding: 8px 10px;
+  border: 1px solid var(--rule); border-radius: 2px;
+  background: var(--field); color: var(--ink); max-width: 100%;
+}
+:focus-visible { outline: 2px solid var(--new); outline-offset: 2px; }
+
+.count { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.ledger { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--rule-strong); }
+.item {
+  display: grid; grid-template-columns: 92px 1fr auto;
+  column-gap: 22px; row-gap: 2px;
+  padding: 20px 0; border-bottom: 1px solid var(--rule);
+}
+.due {
+  grid-row: 1 / span 2; align-self: start;
+  font-family: var(--serif); font-weight: 700; font-size: 26px; line-height: 1;
+  font-variant-numeric: tabular-nums; padding-top: 3px;
+}
+.due .none { font-family: var(--sans); font-size: 13px; font-weight: 500; color: var(--muted); }
+.stamp {
+  display: inline-grid; place-items: center;
+  width: 66px; height: 66px; margin-top: -10px;
+  border: 2px solid var(--seal); border-radius: 50%;
+  color: var(--seal); font-size: 21px; transform: rotate(-7deg);
+}
+.inst { grid-column: 2; margin: 0; font-size: 13px; color: var(--muted); }
+.title { grid-column: 2; margin: 0; font-size: 17px; font-weight: 500; line-height: 1.45; }
+.title a { color: inherit; text-decoration: none; text-underline-offset: 3px; }
+.title a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+.badge {
+  display: inline-block; margin-left: 8px; padding: 0 6px; vertical-align: 2px;
+  font-size: 12px; font-weight: 600; line-height: 1.6;
+  color: var(--new); border: 1px solid currentColor; border-radius: 2px; white-space: nowrap;
+}
+.when { grid-column: 3; grid-row: 1 / span 2; text-align: right; font-size: 14px; white-space: nowrap; }
+.when .src { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+.empty { padding: 48px 0; border-bottom: 1px solid var(--rule); }
+.empty p { margin: 0 0 14px; }
+.empty button, .reset {
+  font: inherit; font-size: 14px; padding: 8px 14px; cursor: pointer;
+  background: none; color: var(--ink); border: 1px solid var(--rule-strong); border-radius: 2px;
+}
+
+footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em; }
+
+@media (max-width: 600px) {
+  .wrap { padding: 36px 18px 56px; }
+  .item { grid-template-columns: 68px 1fr; column-gap: 16px; }
+  .due { grid-row: 1 / span 3; font-size: 22px; }
+  .stamp { width: 56px; height: 56px; font-size: 18px; margin-top: -6px; }
+  .when { grid-column: 2; grid-row: auto; text-align: left; margin-top: 6px; font-size: 13px; }
+  .when .src { display: inline; margin: 0 0 0 10px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="page-title">채용공고 모아보기</h1>
+    <p class="lede" id="lede"></p>
+    <p class="notice" id="notice"></p>
+  </header>
+
+  <section class="controls" aria-label="공고 찾기">
+    <div class="search">
+      <label class="visually-hidden" for="q">공고 검색</label>
+      <input id="q" type="search" placeholder="기관 이름이나 공고 제목으로 찾기" autocomplete="off">
+    </div>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="보기">
+        <button type="button" data-view="all" aria-pressed="true">전체<span class="n" id="n-all"></span></button>
+        <button type="button" data-view="new" aria-pressed="false">새 공고<span class="n" id="n-new"></span></button>
+        <button type="button" data-view="soon" aria-pressed="false">마감 임박<span class="n" id="n-soon"></span></button>
+      </div>
+      <div class="picks">
+        <label class="visually-hidden" for="inst">기관</label>
+        <select id="inst"><option value="">모든 기관</option></select>
+        <label class="visually-hidden" for="sort">정렬</label>
+        <select id="sort">
+          <option value="deadline">마감 가까운 순</option>
+          <option value="new">최근 올라온 순</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <p class="count" id="count" aria-live="polite"></p>
+  <ol class="ledger" id="list"></ol>
+
+  <footer>
+    잡알리오와 나라일터 오픈API, 각 기관 홈페이지에서 하루 두 번 모읍니다.
+    지원하기 전에 원문 공고에서 자격 요건과 마감 시각을 꼭 확인하세요.
+  </footer>
+</div>
+
+<script type="application/json" id="jobs-data">__JOBWATCH_DATA__</script>
+<script>
+(function () {
+  var raw = document.getElementById("jobs-data").textContent;
+  var data;
+  try { data = JSON.parse(raw); } catch (e) { data = null; }
+  if (!data || !Array.isArray(data.jobs)) data = { jobs: [] };
+
+  var SRC = { alio: "잡알리오", gojobs: "나라일터", web: "기관 홈페이지" };
+  var DAY = 86400000;
+
+  function kstToday() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date());
+  }
+  function diff(from, to) { return Math.round((Date.parse(to) - Date.parse(from)) / DAY); }
+  function md(iso) {
+    var p = iso.split("-");
+    return Number(p[1]) + "월 " + Number(p[2]) + "일";
+  }
+
+  var today = kstToday();
+  var jobs = data.jobs
+    .filter(function (j) { return !j.deadline || j.deadline >= today; })
+    .map(function (j) {
+      j.left = j.deadline ? diff(today, j.deadline) : null;
+      j.isNew = !j.initial && !!j.first_seen && diff(j.first_seen, today) <= 2;
+      j.soon = j.left !== null && j.left <= 3;
+      return j;
+    });
+
+  var title = data.title || "채용공고 모아보기";
+  document.title = title;
+  document.getElementById("page-title").textContent = title;
+  document.getElementById("notice").textContent = data.notice || "";
+
+  var lede = document.getElementById("lede");
+  var parts = [];
+  if (data.institutions) parts.push("관심 기관 " + data.institutions + "곳에서 ");
+  lede.innerHTML = "";
+  lede.appendChild(document.createTextNode(parts.join("") + "접수 중인 공고 "));
+  var strong = document.createElement("strong");
+  strong.textContent = jobs.length + "건";
+  lede.appendChild(strong);
+  var checked = "";
+  if (data.generated) {
+    try {
+      checked = new Intl.DateTimeFormat("ko-KR", {
+        timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit"
+      }).format(new Date(data.generated));
+    } catch (e) { checked = ""; }
+  }
+  lede.appendChild(document.createTextNode(checked ? ". 마지막 확인은 " + checked + "입니다." : "."));
+
+  document.getElementById("n-all").textContent = jobs.length;
+  document.getElementById("n-new").textContent = jobs.filter(function (j) { return j.isNew; }).length;
+  document.getElementById("n-soon").textContent = jobs.filter(function (j) { return j.soon; }).length;
+
+  var instSel = document.getElementById("inst");
+  var counts = {};
+  jobs.forEach(function (j) { counts[j.inst] = (counts[j.inst] || 0) + 1; });
+  Object.keys(counts).sort(function (a, b) { return a.localeCompare(b, "ko"); }).forEach(function (name) {
+    var o = document.createElement("option");
+    o.value = name;
+    o.textContent = name + " (" + counts[name] + ")";
+    instSel.appendChild(o);
+  });
+
+  var state = { q: "", view: "all", inst: "", sort: "deadline" };
+  var list = document.getElementById("list");
+  var countEl = document.getElementById("count");
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function dueCell(j) {
+    var d = el("div", "due");
+    if (j.left === null) {
+      d.appendChild(el("span", "none", "마감일 미표기"));
+    } else {
+      var label = j.left === 0 ? "오늘" : "D-" + j.left;
+      if (j.soon) {
+        var s = el("span", "stamp", label);
+        s.setAttribute("aria-label", "마감 임박, " + (j.left === 0 ? "오늘 마감" : j.left + "일 남음"));
+        d.appendChild(s);
+      } else {
+        d.textContent = label;
+      }
+    }
+    return d;
+  }
+
+  function row(j) {
+    var li = el("li", "item");
+    li.appendChild(dueCell(j));
+    li.appendChild(el("p", "inst", j.inst));
+    var t = el("p", "title");
+    var a = el("a", null, j.title);
+    a.href = j.url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    t.appendChild(a);
+    if (j.isNew) t.appendChild(el("span", "badge", "새 공고"));
+    li.appendChild(t);
+    var w = el("div", "when", j.deadline ? md(j.deadline) + " 마감" : "공고문에서 확인");
+    w.appendChild(el("span", "src", SRC[j.source] || j.source));
+    li.appendChild(w);
+    return li;
+  }
+
+  function render() {
+    var q = state.q.trim().toLowerCase();
+    var shown = jobs.filter(function (j) {
+      if (state.view === "new" && !j.isNew) return false;
+      if (state.view === "soon" && !j.soon) return false;
+      if (state.inst && j.inst !== state.inst) return false;
+      if (q && (j.title + " " + j.inst).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    shown.sort(function (a, b) {
+      if (state.sort === "new") {
+        var c = (b.first_seen || "").localeCompare(a.first_seen || "");
+        if (c) return c;
+      }
+      var la = a.left === null ? 9999 : a.left, lb = b.left === null ? 9999 : b.left;
+      return la - lb || a.inst.localeCompare(b.inst, "ko");
+    });
+
+    list.innerHTML = "";
+    countEl.textContent = shown.length === jobs.length ? "" : jobs.length + "건 중 " + shown.length + "건";
+    if (!shown.length) {
+      var e = el("li", "empty");
+      e.appendChild(el("p", null, jobs.length
+        ? "조건에 맞는 공고가 없습니다. 검색어를 지우거나 다른 기관을 골라 보세요."
+        : "지금 접수 중인 공고가 없습니다. 새 공고가 올라오면 여기에 표시됩니다."));
+      if (jobs.length) {
+        var b = el("button", null, "조건 지우기");
+        b.type = "button";
+        b.addEventListener("click", reset);
+        e.appendChild(b);
+      }
+      list.appendChild(e);
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    shown.forEach(function (j) { frag.appendChild(row(j)); });
+    list.appendChild(frag);
+  }
+
+  function setView(v) {
+    state.view = v;
+    document.querySelectorAll(".seg button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.view === v));
+    });
+    render();
+  }
+  function reset() {
+    state.q = ""; state.inst = "";
+    document.getElementById("q").value = "";
+    instSel.value = "";
+    setView("all");
+  }
+
+  document.getElementById("q").addEventListener("input", function (e) { state.q = e.target.value; render(); });
+  instSel.addEventListener("change", function (e) { state.inst = e.target.value; render(); });
+  document.getElementById("sort").addEventListener("change", function (e) { state.sort = e.target.value; render(); });
+  document.querySelectorAll(".seg button").forEach(function (b) {
+    b.addEventListener("click", function () { setView(b.dataset.view); });
+  });
+  render();
+})();
+</script>
+</body>
+</html>
