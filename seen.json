@@ -8,77 +8,38 @@
   "alio:308348": "2026-12-28",
   "gojobs:402966": "2026-12-28",
   "gojobs:403118": "2026-12-28",
+  "t:03bd9700767c67f5": "2026-12-28",
+  "t:1171f33874879d88": "2026-12-28",
+  "t:1243621ce07c5911": "2026-12-28",
   "t:150a857917809bf0": "2026-12-28",
   "t:4f2a71df18a42eb2": "2026-12-28",
   "t:786367dbbb2fd57e": "2026-12-28",
+  "t:7b36fbd7650cd384": "2026-12-28",
   "t:861e1736534b5e00": "2026-12-28",
   "t:b15aa1ac7a0a4217": "2026-12-28",
+  "t:b3454f3d4d13e0fc": "2026-12-28",
+  "t:b8a5726ba776a95f": "2026-12-28",
   "t:ca8bba559deae739": "2026-12-28",
   "t:d0d98155d0a29777": "2026-12-28",
-  "t:fc3c5715a3d10b33": "2026-12-28"
+  "t:f78ae490e7556f51": "2026-12-28",
+  "t:fc3c5715a3d10b33": "2026-12-28",
+  "web:28a6213e4ff58422": "2026-12-28",
+  "web:33a82e28d2b2f6d2": "2026-12-28",
+  "web:3e97afe66f928581": "2026-12-28",
+  "web:6d795be8f0032711": "2026-12-28",
+  "web:8dd262379d1db837": "2026-12-28",
+  "web:a2b79fb48c8c55b4": "2026-12-28",
+  "web:bc3cd41a69299881": "2026-12-28",
+  "web:ce5b77c8b1634fd8": "2026-12-28",
+  "web:f1e6163750a3cef1": "2026-12-28"
  },
- "web_baselined": [],
+ "web_baselined": [
+  "국가정책연구포털(NKIS)",
+  "동북아역사재단",
+  "국가안보전략연구원",
+  "세종연구소"
+ ],
  "board": {
-  "t:ca8bba559deae739": {
-   "inst": "한국학중앙연구원",
-   "title": "2027년도 한국학중앙연구원 연구처 청년인턴 채용 공고",
-   "url": "https://job.alio.go.kr/recruitview.do?idx=308348",
-   "deadline": "2027-01-08",
-   "source": "alio",
-   "first_seen": "2026-12-28",
-   "last_seen": "2026-12-28",
-   "initial": true
-  },
-  "t:d0d98155d0a29777": {
-   "inst": "한국학중앙연구원",
-   "title": "2027년 한국학중앙연구원 장서각 보존처리 청년인턴 공개채용 공고",
-   "url": "https://job.alio.go.kr/recruitview.do?idx=308247",
-   "deadline": "2027-01-11",
-   "source": "alio",
-   "first_seen": "2026-12-28",
-   "last_seen": "2026-12-28",
-   "initial": true
-  },
-  "t:fc3c5715a3d10b33": {
-   "inst": "한국해양수산개발원",
-   "title": "2027년 한국해양수산개발원 제1차 무기계약직 공무직(안전관리자) 채용 공고",
-   "url": "https://job.alio.go.kr/recruitview.do?idx=308140",
-   "deadline": "2027-01-25",
-   "source": "alio",
-   "first_seen": "2026-12-28",
-   "last_seen": "2026-12-28",
-   "initial": true
-  },
-  "t:150a857917809bf0": {
-   "inst": "한국해양수산개발원",
-   "title": "2027년 한국해양수산개발원 제1차 정규직 행정직 채용 공고",
-   "url": "https://job.alio.go.kr/recruitview.do?idx=308139",
-   "deadline": "2027-01-07",
-   "source": "alio",
-   "first_seen": "2026-12-28",
-   "last_seen": "2026-12-28",
-   "initial": true
-  },
-  "t:4f2a71df18a42eb2": {
-   "inst": "한국해양수산개발원",
-   "title": "2027년 한국해양수산개발원 제1차 정규직 연구직(석사) 채용 공고",
-   "url": "https://job.alio.go.kr/recruitview.do?idx=308138",
-   "deadline": "2027-01-07",
-   "source": "alio",
-   "first_seen": "2026-12-28",
-   "last_seen": "2026-12-28",
-   "initial": true
-  },
-  "t:861e1736534b5e00": {
-   "inst": "한국해양수산개발원",
-   "title": "2027년 한국해양수산개발원 제1차 정규직 연구직(박사) 채용 공고",
-   "url": "https://job.alio.go.kr/recruitview.do?idx=308136",
-   "deadline": "2027-01-07",
-   "source": "alio",
-   "first_seen": "2026-12-28",
-   "last_seen": "2026-12-28",
-   "initial": true
-  },
   "t:b15aa1ac7a0a4217": {
    "inst": "독립기념관",
    "title": "화성시 개방형직위(병점구보건소장, 독립기념관장) 채용계획 재공고",
@@ -88,14 +49,90 @@
    "first_seen": "2026-12-28",
    "last_seen": "2026-12-28"
   },
-  "t:786367dbbb2fd57e": {
+  "t:1171f33874879d88": {
+   "inst": "한국학중앙연구원",
+   "title": "2027년도 한국학중앙연구원 연구처 청년인턴 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308348",
+   "deadline": "2027-01-08",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true,
+   "raw_inst": "한국학중앙연구원"
+  },
+  "t:1243621ce07c5911": {
+   "inst": "한국학중앙연구원",
+   "title": "2027년 한국학중앙연구원 장서각 보존처리 청년인턴 공개채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308247",
+   "deadline": "2027-01-11",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true,
+   "raw_inst": "한국학중앙연구원"
+  },
+  "t:03bd9700767c67f5": {
+   "inst": "한국해양수산개발원",
+   "title": "2027년 한국해양수산개발원 제1차 무기계약직 공무직(안전관리자) 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308140",
+   "deadline": "2027-01-25",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true,
+   "raw_inst": "한국해양수산개발원"
+  },
+  "t:7b36fbd7650cd384": {
+   "inst": "한국해양수산개발원",
+   "title": "2027년 한국해양수산개발원 제1차 정규직 행정직 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308139",
+   "deadline": "2027-01-07",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true,
+   "raw_inst": "한국해양수산개발원"
+  },
+  "t:b3454f3d4d13e0fc": {
+   "inst": "한국해양수산개발원",
+   "title": "2027년 한국해양수산개발원 제1차 정규직 연구직(석사) 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308138",
+   "deadline": "2027-01-07",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true,
+   "raw_inst": "한국해양수산개발원"
+  },
+  "t:b8a5726ba776a95f": {
+   "inst": "한국해양수산개발원",
+   "title": "2027년 한국해양수산개발원 제1차 정규직 연구직(박사) 채용 공고",
+   "url": "https://job.alio.go.kr/recruitview.do?idx=308136",
+   "deadline": "2027-01-07",
+   "source": "alio",
+   "first_seen": "2026-12-28",
+   "last_seen": "2026-12-28",
+   "initial": true,
+   "raw_inst": "한국해양수산개발원"
+  },
+  "t:f78ae490e7556f51": {
    "inst": "외교부 (연구직)",
    "title": "외교부 문화교류협력과 공무직 근로자(연구원 다급) 채용 공고",
    "url": "https://www.gojobs.go.kr/apmView.do?empmnsn=403118",
    "deadline": "2027-01-08",
    "source": "gojobs",
    "first_seen": "2026-12-28",
-   "last_seen": "2026-12-28"
+   "last_seen": "2026-12-28",
+   "raw_inst": "외교부"
   }
- }
+ },
+ "source_ok": {
+  "alio": "2026-12-28",
+  "gojobs": "2026-12-28",
+  "web:국가정책연구포털(NKIS)": "2026-12-28",
+  "web:동북아역사재단": "2026-12-28",
+  "web:국가안보전략연구원": "2026-12-28",
+  "web:세종연구소": "2026-12-28"
+ },
+ "error_reported": {}
 }
