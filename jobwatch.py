@@ -99,6 +99,8 @@ class Posting:
     deadline: str = ""  # YYYY-MM-DD
     raw_inst: str = ""  # API가 알려준 실제 기관명
     via: str = ""       # 모아 보는 게시판에서 왔을 때 그 게시판 이름 (예: 국가정책연구포털)
+    src: str = ""       # config에 적힌 출처 이름 (국내/해외 구분과 지원 조건 묶음에 씀)
+    region: str = "domestic"  # domestic / overseas
 
     @property
     def title_key(self) -> str:
@@ -402,74 +404,135 @@ def gojobs_postings(rows: list[dict], matcher: Matcher) -> list[Posting]:
 # ── 홈페이지 게시판 ──────────────────────────────────────────
 
 DATE_RE = re.compile(r"(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})")
+_MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+_MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+EN_DATE_DMY = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+" + _MON + r",?\s+(20\d{2})", re.I)
+EN_DATE_MDY = re.compile(r"\b" + _MON + r"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})", re.I)
 
 
-def _row_of(a):
-    """링크가 들어 있는 목록 한 줄(표의 tr이나 목록의 li)을 찾습니다."""
+def _dates_in(text: str) -> list[str]:
+    """글 안의 날짜를 YYYY-MM-DD로 모읍니다. 2026-12-28, 2026.12.28, 15th January 2027, January 15, 2027 모두 읽습니다."""
+    found: list[tuple[int, str]] = []
+    for m in DATE_RE.finditer(text):
+        y, mo, d = m.groups()
+        found.append((m.start(), f"{y}-{int(mo):02d}-{int(d):02d}"))
+    for m in EN_DATE_DMY.finditer(text):
+        d, mon, y = m.groups()
+        found.append((m.start(), f"{y}-{_MONTHS[mon[:3].lower()]:02d}-{int(d):02d}"))
+    for m in EN_DATE_MDY.finditer(text):
+        mon, d, y = m.groups()
+        found.append((m.start(), f"{y}-{_MONTHS[mon[:3].lower()]:02d}-{int(d):02d}"))
+    return [x for _, x in sorted(found)]
+
+
+def _row_of(a, is_posting_link=None):
+    """링크가 들어 있는 목록 한 줄을 찾습니다. 표(tr)나 목록(li)이 없으면 링크를 감싼 작은 상자(카드)를 쓰되,
+    다른 공고 링크까지 품은 큰 상자로는 넓히지 않습니다."""
+    best = a
     for parent in a.parents:
         if parent.name in ("tr", "li"):
             return parent
-        if parent.name in ("table", "ul", "ol", "body"):
+        if parent.name in ("table", "ul", "ol", "body", "main", "[document]") or parent.parent is None:
             break
-    return a
+        if len(parent.get_text(" ", strip=True)) > 400:
+            break
+        if is_posting_link:
+            targets = {x.get("href") for x in parent.find_all("a") if is_posting_link(x.get("href") or "")}
+            if len(targets) > 1:
+                break
+        best = parent
+    return best
 
 
-def _iso(match: tuple) -> str:
-    y, m, d = match
-    return f"{y}-{int(m):02d}-{int(d):02d}"
+def _urls(inst: dict) -> list[str]:
+    u = inst.get("url") or []
+    return [u] if isinstance(u, str) else list(u)
 
 
 def fetch_web(inst: dict, default_keywords: list[str], today: date | None = None) -> list[Posting]:
     """게시판 페이지에서 공고로 보이는 링크를 모읍니다.
     사이트마다 구조가 달라도 동작하도록 링크 글자와, 그 링크가 있는 줄의 글자만 봅니다.
 
-    config에서 기관마다 쓸 수 있는 설정:
+    config에서 출처마다 쓸 수 있는 설정:
+      url           : 주소 하나, 또는 ["주소1", "주소2"]처럼 여러 개
       link_keywords : 링크 글자에 이 말이 있어야 공고로 봅니다 (빈 목록이면 모든 링크)
-      title_any     : 링크 글자에 이 말 중 하나가 있어야 합니다
+      href_contains : 링크 주소에 이 글자가 있어야 합니다 (예: "/job/")
+      title_any     : 링크 글자에 이 말 중 하나가 있어야 합니다 (대소문자 무시)
       row_any       : 그 줄(구분·기관 칸 포함)에 이 말 중 하나가 있어야 합니다
       row_labels    : 모아 보는 게시판용. 줄에 들어 있는 기관 이름으로 표시하고, 없으면 건너뜁니다
-      row_deadline  : true면 그 줄의 날짜를 마감일로 씁니다"""
-    url = inst["url"]
+      row_deadline  : true면 그 줄의 날짜를 마감일로 씁니다
+      status_regex  : 링크 대신 페이지 문장을 지켜봅니다. 이 정규식에 맞는 문장이 바뀌면 알립니다
+                      (예: 'Applications are currently CLOSED'가 OPEN으로 바뀔 때)"""
     today = today or today_kst()
-    r = http_get(url, label=inst["name"])
-    if not r.encoding or r.encoding.lower() == "iso-8859-1":
-        r.encoding = r.apparent_encoding
-    soup = BeautifulSoup(r.text, "html.parser")
     keywords = [k.lower() for k in inst.get("link_keywords", default_keywords)]
-    title_any = inst.get("title_any", [])
+    href_has = inst.get("href_contains", "")
+    title_any = [w.lower() for w in inst.get("title_any", [])]
     row_any = inst.get("row_any", [])
     labels = inst.get("row_labels", [])
     out, uids = [], set()
-    for a in soup.find_all("a"):
-        text = " ".join(a.get_text(" ", strip=True).split())
-        if len(text) < 6:
+    for url in _urls(inst):
+        r = http_get(url, label=inst["name"])
+        if not r.encoding or r.encoding.lower() == "iso-8859-1":
+            r.encoding = r.apparent_encoding
+        soup = BeautifulSoup(r.text, "html.parser")
+
+        if inst.get("status_regex"):
+            for tag in soup(["script", "style", "noscript"]):
+                tag.decompose()
+            page_text = " ".join(soup.get_text(" ", strip=True).split())
+            for m in re.finditer(inst["status_regex"], page_text, re.I):
+                sentence = m.group(0).strip()
+                uid = "web:" + hashlib.sha1(f"{inst['name']}|{sentence}".encode()).hexdigest()[:16]
+                if uid not in uids:
+                    uids.add(uid)
+                    out.append(Posting(uid, "web", inst["name"], f"모집 상태: {sentence}"[:200],
+                                       url, src=inst["name"]))
             continue
-        if keywords and not any(k in text.lower() for k in keywords):
-            continue
-        if title_any and not any(w in text for w in title_any):
-            continue
-        row_text = " ".join(_row_of(a).get_text(" ", strip=True).split())
-        if row_any and not any(w in row_text for w in row_any):
-            continue
-        label = inst["name"]
-        if labels:
-            hit = next((x for x in labels if x in row_text), None)
-            if not hit:
+
+        def is_posting(h: str) -> bool:
+            if href_has:
+                return href_has in h
+            return bool(h) and not h.startswith(("javascript", "#"))
+
+        hrefs: set[str] = set()
+        for a in soup.find_all("a"):
+            text = " ".join(a.get_text(" ", strip=True).split())
+            if len(text) < 6:
                 continue
-            label = hit
-        dates = DATE_RE.findall(row_text)
-        deadline = _iso(dates[-1]) if (dates and inst.get("row_deadline")) else ""
-        if deadline and deadline < today.isoformat():
-            continue  # 이미 마감된 줄
-        href = (a.get("href") or "").strip()
-        link = url if (not href or href.startswith(("javascript", "#"))) else urljoin(url, href)
-        # 같은 제목으로 다시 올린 공고도 구분되도록 줄의 날짜를 함께 씁니다
-        stamp = _iso(dates[0]) if dates else ""
-        uid = "web:" + hashlib.sha1(f"{inst['name']}|{text}|{stamp}".encode()).hexdigest()[:16]
-        if uid not in uids:
-            uids.add(uid)
-            via = inst["name"] if labels else ""
-            out.append(Posting(uid, "web", label, text[:150], link, deadline, via=via))
+            href = (a.get("href") or "").strip()
+            if href_has and href_has not in href:
+                continue
+            if keywords and not any(k in text.lower() for k in keywords):
+                continue
+            if title_any and not any(w in text.lower() for w in title_any):
+                continue
+            row_text = " ".join(_row_of(a, is_posting).get_text(" ", strip=True).split())
+            if row_any and not any(w in row_text for w in row_any):
+                continue
+            label = inst["name"]
+            if labels:
+                hit = next((x for x in labels if x in row_text), None)
+                if not hit:
+                    continue
+                label = hit
+            real_link = bool(href) and not href.startswith(("javascript", "#"))
+            link = urljoin(url, href) if real_link else url
+            if real_link:
+                if link in hrefs:
+                    continue  # 같은 공고를 가리키는 두 번째 링크('자세히 보기' 등)
+                hrefs.add(link)
+            dates = _dates_in(row_text)
+            deadline = dates[-1] if (dates and inst.get("row_deadline")) else ""
+            if deadline and deadline < today.isoformat():
+                continue  # 이미 마감된 줄
+            # 같은 제목으로 다시 올린 공고도 구분되도록 줄의 날짜를 함께 씁니다
+            stamp = dates[0] if dates else ""
+            uid = "web:" + hashlib.sha1(f"{inst['name']}|{text}|{stamp}".encode()).hexdigest()[:16]
+            if uid not in uids:
+                uids.add(uid)
+                via = inst["name"] if labels else ""
+                out.append(Posting(uid, "web", label, text[:150], link, deadline, via=via, src=inst["name"]))
     return out
 
 
@@ -506,14 +569,24 @@ def subject_line(postings: list[Posting], errors: list[str], today: date) -> str
     return f"[채용알림] 새 공고 없음 · {today:%m/%d}"
 
 
+REGION_TITLE = {"domestic": "국내 공고", "overseas": "해외 공고"}
+
+
+def by_region(postings: list[Posting]) -> list[tuple[str, list[Posting]]]:
+    """국내·해외 공고가 섞여 있으면 둘로 나눕니다. 한쪽만 있으면 제목 없이 하나로 둡니다."""
+    regions = [(r, [p for p in postings if p.region == r]) for r in ("domestic", "overseas")]
+    regions = [(r, ps) for r, ps in regions if ps]
+    if len(regions) == 1 and regions[0][0] == "domestic":
+        return [("", postings)]  # 국내만 있으면 예전처럼 제목 없이
+    return regions
+
+
 def render_text(postings: list[Posting], errors: list[str], today: date) -> str:
     lines = []
-    for inst, ps in grouped(postings).items():
-        lines.append(f"■ {inst}")
-        for p in ps:
-            lines.append(f"  - {p.title}  ({meta_line(p, today)})")
-            lines.append(f"    {p.url}")
-        lines.append("")
+    for region, part in by_region(postings):
+        if region:
+            lines.append(f"[{REGION_TITLE[region]}]\n")
+        lines += _render_text_part(part, today)
     if not postings:
         lines.append("새로 올라온 공고가 없습니다.\n")
     if errors:
@@ -522,17 +595,31 @@ def render_text(postings: list[Posting], errors: list[str], today: date) -> str:
     return "\n".join(lines)
 
 
+def _render_text_part(postings: list[Posting], today: date) -> list[str]:
+    lines = []
+    for inst, ps in grouped(postings).items():
+        lines.append(f"■ {inst}")
+        for p in ps:
+            lines.append(f"  - {p.title}  ({meta_line(p, today)})")
+            lines.append(f"    {p.url}")
+        lines.append("")
+    return lines
+
+
 def render_html(postings: list[Posting], errors: list[str], today: date) -> str:
     out = ['<div style="font-family:-apple-system,\'Malgun Gothic\',sans-serif;'
            'font-size:14px;line-height:1.6;color:#222;max-width:640px">']
-    for inst, ps in grouped(postings).items():
-        out.append(f'<h3 style="margin:22px 0 6px;font-size:15px;border-bottom:1px solid #ddd;'
-                   f'padding-bottom:4px">{html.escape(inst)}</h3><ul style="margin:0;padding-left:18px">')
-        for p in ps:
-            out.append(f'<li style="margin-bottom:8px"><a href="{html.escape(p.url, quote=True)}" '
-                       f'style="color:#1a56db;text-decoration:none">{html.escape(p.title)}</a><br>'
-                       f'<span style="color:#666;font-size:12px">{html.escape(meta_line(p, today))}</span></li>')
-        out.append("</ul>")
+    for region, part in by_region(postings):
+        if region:
+            out.append(f'<h2 style="margin:28px 0 4px;font-size:17px">{REGION_TITLE[region]}</h2>')
+        for inst, ps in grouped(part).items():
+            out.append(f'<h3 style="margin:18px 0 6px;font-size:15px;border-bottom:1px solid #ddd;'
+                       f'padding-bottom:4px">{html.escape(inst)}</h3><ul style="margin:0;padding-left:18px">')
+            for p in ps:
+                out.append(f'<li style="margin-bottom:8px"><a href="{html.escape(p.url, quote=True)}" '
+                           f'style="color:#1a56db;text-decoration:none">{html.escape(p.title)}</a><br>'
+                           f'<span style="color:#666;font-size:12px">{html.escape(meta_line(p, today))}</span></li>')
+            out.append("</ul>")
     if not postings:
         out.append("<p>새로 올라온 공고가 없습니다.</p>")
     if errors:
@@ -579,11 +666,14 @@ def send_discord(postings: list[Posting], errors: list[str], today: date) -> Non
         raise RuntimeError("DISCORD_WEBHOOK_URL 환경변수가 필요합니다.")
     _secrets.append(url)
     lines = [f"**{subject_line(postings, errors, today)}**"]
-    for inst, ps in grouped(postings).items():
-        lines.append(f"\n__{inst}__")
-        for p in ps:
-            title = p.title.replace("[", "(").replace("]", ")")
-            lines.append(f"• [{title}](<{p.url}>)  {meta_line(p, today)}")
+    for region, part in by_region(postings):
+        if region:
+            lines.append(f"\n**[{REGION_TITLE[region]}]**")
+        for inst, ps in grouped(part).items():
+            lines.append(f"\n__{inst}__")
+            for p in ps:
+                title = p.title.replace("[", "(").replace("]", ")")
+                lines.append(f"• [{title}](<{p.url}>)  {meta_line(p, today)}")
     if errors:
         lines.append("\n※ 확인하지 못한 곳\n" + "\n".join(f"- {e}" for e in errors))
 
@@ -661,6 +751,7 @@ def update_board(board: dict, found: list[Posting], new: list[Posting], today: d
             "inst": p.institution, "title": p.title, "url": p.url, "deadline": p.deadline,
             "source": p.source, "first_seen": t, "last_seen": t, "raw_inst": p.raw_inst,
             **({"via": p.via} if p.via else {}),
+            **({"src": p.src} if p.src else {}),
             # 처음 실행 때 모인 공고는 '새 공고'로 표시하지 않습니다
             **({"initial": True} if first_run else {}),
         }
@@ -674,10 +765,14 @@ def write_site(cfg: dict, board: dict, errors: list[str], today: date, matcher: 
     web_window = (today - timedelta(days=30)).isoformat()
     week = (today - timedelta(days=7)).isoformat()
 
+    by_src = {i["name"]: i for i in cfg["institution"]}
+
     def visible(e: dict) -> bool:
         if e.get("deadline") and e["deadline"] < t:
             return False
         source, last = e.get("source"), e.get("last_seen", "")
+        if source == "web" and by_src.get(e.get("src", ""), {}).get("show_existing"):
+            return last >= recent  # 열린 공고만 보여주는 목록: 목록에 있는 동안 계속 표시
         if source in ("alio", "gojobs"):
             # 지금 설정으로 다시 걸러서, 기관 목록을 바꾸면 홈페이지에도 바로 반영되게 합니다
             if "raw_inst" not in e:
@@ -692,7 +787,12 @@ def write_site(cfg: dict, board: dict, errors: list[str], today: date, matcher: 
             return last >= recent and e.get("first_seen", "") >= web_window
         return last >= recent
 
-    jobs = [e for e in board.values() if visible(e)]
+    jobs = []
+    for e in board.values():
+        if not visible(e):
+            continue
+        conf = by_src.get(e.get("src", ""), {})
+        jobs.append({**e, "region": conf.get("region", "domestic"), "group": conf.get("group", "")})
     failed = []
     for err in errors:
         name = err.split(":")[0] if ":" in err else "공공데이터포털 API"
@@ -702,7 +802,7 @@ def write_site(cfg: dict, board: dict, errors: list[str], today: date, matcher: 
               "그 출처는 직전에 확인한 공고까지 보여줍니다.") if failed else ""
     active = set()
     for i in cfg["institution"]:
-        if i["source"] != "web" or i.get("url"):
+        if i["source"] != "web" or _urls(i):
             active.update(i.get("row_labels") or [i["name"]])
     data = {
         "title": cfg["site"].get("title", "채용공고 모아보기"),
@@ -710,6 +810,8 @@ def write_site(cfg: dict, board: dict, errors: list[str], today: date, matcher: 
         "institutions": len(active),
         "notice": notice,
         "jobs": jobs,
+        "groups": cfg.get("group", []),
+        "links": cfg.get("link", []),
     }
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     page = TEMPLATE_PATH.read_text("utf-8").replace("__JOBWATCH_DATA__", payload)
@@ -735,7 +837,7 @@ def probe(cfg: dict) -> None:
             print("필드 이름:", ", ".join(rows[0].keys()))
     default_kw = cfg["settings"].get("link_keywords", ["채용", "모집", "공고"])
     for inst in cfg["institution"]:
-        if inst["source"] == "web" and inst.get("url"):
+        if inst["source"] == "web" and _urls(inst):
             print(f"\n=== {inst['name']} (홈페이지) ===")
             try:
                 for p in fetch_web(inst, default_kw)[:10]:
@@ -815,8 +917,9 @@ def main() -> int:
                     failed(src, f"{name}: {scrub(str(e))}")
 
     default_kw = cfg["settings"].get("link_keywords", ["채용", "모집", "공고"])
+    shown_quietly: list[Posting] = []
     for inst in cfg["institution"]:
-        if inst["source"] != "web" or not inst.get("url"):
+        if inst["source"] != "web" or not _urls(inst):
             continue
         try:
             ps = fetch_web(inst, default_kw, today)
@@ -828,11 +931,18 @@ def main() -> int:
             # 처음 보는 게시판은 예전 글이 한꺼번에 오지 않도록 기억만 해 둡니다
             for p in ps:
                 seen[p.uid] = today.isoformat()
+            if inst.get("show_existing"):
+                # 지금 열려 있는 공고만 보여주는 목록이면, 알림은 보내지 않되 홈페이지에는 올립니다
+                shown_quietly.extend(p for p in ps if not any(x in p.title for x in matcher.exclude))
             state["web_baselined"].append(inst["name"])
             print(f"{inst['name']}: 처음 확인이라 지금 있는 글 {len(ps)}개는 알리지 않고 기억만 합니다.")
             continue
         print(f"{inst['name']}: 공고로 보이는 링크 {len(ps)}개 확인")
         found += [p for p in ps if not any(x in p.title for x in matcher.exclude)]
+
+    by_src = {i["name"]: i for i in cfg["institution"]}
+    for p in found:
+        p.region = by_src.get(p.src, {}).get("region", "domestic")
 
     new: list[Posting] = []
     taken: set[str] = set()
@@ -846,10 +956,17 @@ def main() -> int:
         seen[p.uid] = today.isoformat()
         seen.setdefault(p.title_key, today.isoformat())  # 제목 비교용은 처음 본 날만 기억합니다
     update_board(state["board"], found, new, today)
+    for p in shown_quietly:
+        state["board"].setdefault(p.title_key, {
+            "inst": p.institution, "title": p.title, "url": p.url, "deadline": p.deadline,
+            "source": p.source, "first_seen": today.isoformat(), "last_seen": today.isoformat(),
+            "src": p.src, "initial": True, **({"via": p.via} if p.via else {}),
+        })
     write_site(cfg, state["board"], errors, today, matcher)
 
     order = {i["name"]: n for n, i in enumerate(cfg["institution"])}
-    new.sort(key=lambda p: (order.get(p.institution, 999), p.deadline or "9999-99-99"))
+    new.sort(key=lambda p: (p.region != "domestic", order.get(p.src or p.institution, order.get(p.institution, 999)),
+                            p.deadline or "9999-99-99"))
 
     print(f"\n새 공고 {len(new)}건")
     for e in errors:

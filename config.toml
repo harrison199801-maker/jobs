@@ -131,7 +131,7 @@ match = ["외교부"]
 title_any = ["연구"]
 
 
-# ── 홈페이지 게시판 ───────────────────────────────────────
+# ── 홈페이지 게시판 (국내) ─────────────────────────────────
 # url이 비어 있으면 건너뜁니다. 처음 확인할 때는 기존 글을 알리지 않고 기억만 합니다.
 # 기관마다 쓸 수 있는 설정 (자세한 설명은 jobwatch.py의 fetch_web 참고)
 #   link_keywords : 링크 글자에 이 말이 있어야 공고로 봄 (기본값은 위 settings의 link_keywords)
@@ -139,11 +139,17 @@ title_any = ["연구"]
 #   row_any       : 그 줄(구분 칸 등)에 이 말 중 하나가 있어야 함
 #   row_labels    : 여러 기관을 모아 둔 게시판에서 이 기관들 줄만 골라 그 기관 이름으로 표시
 #   row_deadline  : true면 그 줄의 날짜를 마감일로 씀
+#   href_contains : 링크 주소에 이 글자가 있어야 함 (영문 사이트에서 공고 링크만 고를 때)
+#   status_regex  : 링크 대신 페이지 문장을 지켜보다가 바뀌면 알림 (모집 열림/닫힘 안내 페이지용)
+#   region        : "overseas"면 홈페이지의 해외 공고 섹션에 표시 (기본은 국내)
+#   group         : 해외 공고를 지원 조건별로 묶을 때 쓰는 이름 (아래 [[group]]의 name과 같게)
+#   show_existing : 지금 열린 공고만 보여주는 목록이면 true. 처음 확인할 때 알림은 보내지 않고 홈페이지에는 올림
 
 # 경제·인문사회연구회 소관 연구기관 채용을 모아 둔 게시판.
 # 통일연구원·대외경제정책연구원은 잡알리오에도 올라오는데, 같은 공고는 한 번만 알립니다.
 [[institution]]
 name = "국가정책연구포털(NKIS)"
+show_existing = true
 source = "web"
 url = "https://www.nkis.re.kr/recruitment_list.do"
 row_labels = ["통일연구원", "대외경제정책연구원", "한국해양수산개발원"]
@@ -201,3 +207,165 @@ url = ""
 name = "한국국가전략연구원"
 source = "web"
 url = ""
+
+
+# ══ 해외 ═════════════════════════════════════════════════════
+# 해외 공고는 기관 이름보다 그 나라에서 일할 자격이 먼저 걸러져서, 지원 조건별로 묶어 보여줍니다.
+# 홈페이지 해외 섹션에 이 순서대로 나옵니다.
+
+[[group]]
+name = "한국에서 바로 지원"
+region = "overseas"
+note = "한국 국적이면 지원할 수 있는 펠로십과 국제기구 진출 경로예요. 국내에서 근무하는 국제기구 인턴도 함께 올라와요."
+
+[[group]]
+name = "영국"
+region = "overseas"
+note = "유급 인턴·연구직은 대부분 영국 거주·취업 자격이 필요해요. 한국인은 청년교류제도(YMS)로 이 자격을 얻을 수 있어요."
+
+[[group]]
+name = "미국"
+region = "overseas"
+note = "미국 취업 허가가 필요해요. 유학생은 CPT·OPT로 지원하는 경우가 많아서 미국 대학원 입학 뒤에 노리기 좋아요."
+
+[[group]]
+name = "국제기구"
+region = "overseas"
+note = "기구마다 급여 여부와 지원 자격이 달라요. 공고문에서 꼭 확인하세요."
+
+
+# ── 해외 출처 (자동 확인) ──
+
+# 국제기구 인턴십·JPO·UNV 청년봉사단 공고 게시판 세 곳
+[[institution]]
+name = "외교부 국제기구인사센터"
+source = "web"
+region = "overseas"
+group = "한국에서 바로 지원"
+url = [
+  "https://unrecruit.mofa.go.kr/new/internship/notice.jsp",
+  "https://unrecruit.mofa.go.kr/new/jpo_ncre/jpo_ncre_notice.jsp",
+  "https://unrecruit.mofa.go.kr/new/unv/youth.jsp",
+]
+
+# 펠로십 페이지의 모집 상태 문장(예: Applications are currently CLOSED)이 바뀌면 알립니다
+[[institution]]
+name = "Pacific Forum 펠로십"
+source = "web"
+region = "overseas"
+group = "한국에서 바로 지원"
+url = "https://pacforum.org/fellowships/"
+status_regex = 'Applications are (?:currently|now)[^.]{0,200}\.'
+
+[[institution]]
+name = "Chatham House"
+show_existing = true
+source = "web"
+region = "overseas"
+group = "영국"
+url = "https://careers.chathamhouse.org/jobs"
+href_contains = "/jobs/"
+link_keywords = []
+# 인턴·연구 관련 공고만. 전부 보려면 이 줄을 지우세요.
+title_any = ["Intern", "Research"]
+
+# IISS 채용 공고가 올라오는 Work in Charities의 IISS 페이지 (런던 외 워싱턴·싱가포르 공고도 섞여요)
+[[institution]]
+name = "IISS"
+show_existing = true
+source = "web"
+region = "overseas"
+group = "영국"
+url = "https://www.workincharities.co.uk/org/0e9aa3f1-8947-499e-8424-4d2252be1e04"
+href_contains = "/job/"
+link_keywords = []
+row_deadline = true
+
+# 영국 대학·연구소 정치·국제관계 분야 공고 (LSE도 여기에 올려요). 제목에 아래 말이 있는 것만.
+[[institution]]
+name = "jobs.ac.uk 정치·국제관계"
+show_existing = true
+source = "web"
+region = "overseas"
+group = "영국"
+url = "https://jobs.ac.uk/jobs/politics-and-government"
+href_contains = "/job/"
+link_keywords = []
+title_any = ["Research Assistant", "Research Associate", "Korea", "Asia", "International History", "Security"]
+
+[[institution]]
+name = "KEI 한미경제연구소"
+show_existing = true
+source = "web"
+region = "overseas"
+group = "미국"
+url = [
+  "https://keia.org/about/get-involved/internships/",
+  "https://keia.org/about/get-involved/jobs-at-kei/",
+]
+href_contains = "/jobs/"
+link_keywords = []
+
+
+# ── 직접 확인할 곳 ──
+# 자동으로 모을 수 없거나 모으지 않는 곳. 홈페이지에 바로가기로만 보여줍니다.
+# region이 없으면 국내 섹션, group을 적으면 해외 섹션의 그 묶음 아래에 나옵니다.
+
+[[link]]
+name = "사람인 · 아산정책연구원"
+url = "https://www.saramin.co.kr"
+note = "아산정책연구원은 자동 확인이 막혀 있어요. 사람인에서 관심기업으로 등록하면 새 공고를 메일로 받아요."
+
+[[link]]
+name = "하이브레인넷"
+url = "https://www.hibrain.net"
+note = "연구직·교수 채용 사이트예요. 가입 후 관심 분야 알림을 설정해 두세요."
+
+[[link]]
+name = "JPO 소개"
+url = "https://unrecruit.mofa.go.kr/new/jpo_ncre/jpo.jsp"
+note = "정부 비용으로 국제기구에서 일하는 초급전문가 제도예요. 공고는 1년에 한 번 올라와요."
+region = "overseas"
+group = "한국에서 바로 지원"
+
+[[link]]
+name = "LSE Jobs"
+url = "https://jobs.lse.ac.uk"
+note = "LSE IDEAS 등 연구조교(RA) 자리가 꾸준히 올라와요."
+region = "overseas"
+group = "영국"
+
+[[link]]
+name = "Work in Charities"
+url = "https://www.workincharities.co.uk"
+note = "IISS 등 영국 싱크탱크와 비영리기관 공고가 많이 올라와요."
+region = "overseas"
+group = "영국"
+
+[[link]]
+name = "National Security Archive"
+url = "https://nsarchive.gwu.edu"
+note = "기밀 해제된 외교문서를 다루는 곳이에요. 인턴은 무급이에요."
+region = "overseas"
+group = "미국"
+
+[[link]]
+name = "Scoville Fellowship"
+url = "https://scoville.org"
+note = "워싱턴의 평화·안보 NGO에서 6~9개월 일하는 유급 펠로십이에요."
+region = "overseas"
+group = "미국"
+
+[[link]]
+name = "H-Net Job Guide"
+url = "https://www.h-net.org/jobs/"
+note = "역사학 펠로십과 연구직이 많이 모이는 곳이에요."
+region = "overseas"
+group = "미국"
+
+[[link]]
+name = "UN Careers"
+url = "https://careers.un.org"
+note = "유엔 사무국 공고와 인턴십. 사무국 인턴은 무급이에요."
+region = "overseas"
+group = "국제기구"

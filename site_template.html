@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>채용공고 모아보기</title>
-<meta name="claude:search" content="외교안보·국제정치·역사 분야 연구기관의 접수 중인 채용공고를 마감일순으로 모아 보여주는 게시판입니다. 검색, 기관별 필터, 새 공고와 마감 임박 보기로 공고를 좁힐 수 있습니다. 공문서 장부처럼 가는 줄로 나뉜 목록이고, 마감이 사흘 안으로 남은 공고는 붉은 도장 모양으로 표시됩니다. 채용 알리미, 공고 대장, 잡보드와 비슷합니다.">
+<meta name="claude:search" content="외교안보·국제정치·역사 분야 국내외 연구기관의 접수 중인 채용공고를 국내와 해외로 나누어 마감일순으로 보여주는 게시판입니다. 해외 공고는 영국·미국 취업 자격 등 지원 조건별로 묶여 있습니다. 검색, 기관별 필터, 새 공고와 마감 임박 보기로 공고를 좁힐 수 있습니다. 공문서 장부처럼 가는 줄로 나뉜 목록이고, 마감이 사흘 안으로 남은 공고는 붉은 도장 모양으로 표시됩니다. 채용 알리미, 공고 대장, 잡보드와 비슷합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
@@ -121,6 +121,30 @@ select {
 
 footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em; }
 
+
+.regions { display: flex; gap: 28px; margin: 36px 0 0; border-bottom: 1px solid var(--rule); }
+.regions button {
+  font: inherit; font-family: var(--serif); font-size: 21px; font-weight: 700;
+  background: none; border: 0; padding: 0 0 10px; margin-bottom: -1px; cursor: pointer;
+  color: var(--muted); border-bottom: 3px solid transparent;
+}
+.regions button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.regions .n { font-family: var(--sans); font-size: 14px; font-weight: 500; margin-left: 6px; font-variant-numeric: tabular-nums; }
+
+.group { margin-top: 44px; }
+.group:first-child { margin-top: 8px; }
+.group h2 { font-family: var(--serif); font-weight: 700; font-size: 22px; margin: 0 0 6px; }
+.group .gnote { margin: 0 0 14px; color: var(--muted); font-size: 14px; max-width: 42em; }
+.group .gempty { margin: 0; padding: 16px 0; color: var(--muted); font-size: 14px; border-top: 2px solid var(--rule-strong); border-bottom: 1px solid var(--rule); }
+
+.links { margin-top: 18px; }
+.links h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+.links ul { list-style: none; margin: 0; padding: 0; }
+.links li { padding: 8px 0; border-bottom: 1px dashed var(--rule); font-size: 14px; }
+.links a { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
+.links span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.domestic-links { margin-top: 36px; }
+
 @media (max-width: 600px) {
   .wrap { padding: 36px 18px 56px; }
   .item { grid-template-columns: 68px 1fr; column-gap: 16px; }
@@ -128,6 +152,9 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
   .stamp { width: 56px; height: 56px; font-size: 18px; margin-top: -6px; }
   .when { grid-column: 2; grid-row: auto; text-align: left; margin-top: 6px; font-size: 13px; }
   .when .src { display: inline; margin: 0 0 0 10px; }
+  .regions { gap: 20px; }
+  .regions button { font-size: 19px; }
+  .group h2 { font-size: 20px; }
 }
 </style>
 </head>
@@ -138,6 +165,11 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
     <p class="lede" id="lede"></p>
     <p class="notice" id="notice"></p>
   </header>
+
+  <div class="regions" role="tablist" aria-label="공고 구분">
+    <button type="button" role="tab" id="tab-domestic" data-region="domestic" aria-selected="true">국내 공고<span class="n" id="n-domestic"></span></button>
+    <button type="button" role="tab" id="tab-overseas" data-region="overseas" aria-selected="false">해외 공고<span class="n" id="n-overseas"></span></button>
+  </div>
 
   <section class="controls" aria-label="공고 찾기">
     <div class="search">
@@ -163,10 +195,10 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
   </section>
 
   <p class="count" id="count" aria-live="polite"></p>
-  <ol class="ledger" id="list"></ol>
+  <div id="results" role="tabpanel"></div>
 
   <footer>
-    잡알리오와 나라일터 오픈API, 각 기관 홈페이지에서 하루 두 번 모읍니다.
+    잡알리오·나라일터 오픈API와 국내외 기관 게시판에서 하루 두 번 모읍니다.
     지원하기 전에 원문 공고에서 자격 요건과 마감 시각을 꼭 확인하세요.
   </footer>
 </div>
@@ -209,12 +241,12 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
   document.getElementById("notice").textContent = data.notice || "";
 
   var lede = document.getElementById("lede");
-  var parts = [];
-  if (data.institutions) parts.push("관심 기관 " + data.institutions + "곳에서 ");
+  var nd = jobs.filter(function (j) { return j.region !== "overseas"; }).length;
+  var no = jobs.length - nd;
   lede.innerHTML = "";
-  lede.appendChild(document.createTextNode(parts.join("") + "접수 중인 공고 "));
+  lede.appendChild(document.createTextNode((data.institutions ? "관심 출처 " + data.institutions + "곳에서 " : "") + "접수 중인 공고 "));
   var strong = document.createElement("strong");
-  strong.textContent = jobs.length + "건";
+  strong.textContent = "국내 " + nd + "건, 해외 " + no + "건";
   lede.appendChild(strong);
   var checked = "";
   if (data.generated) {
@@ -226,22 +258,15 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
   }
   lede.appendChild(document.createTextNode(checked ? ". 마지막 확인은 " + checked + "입니다." : "."));
 
-  document.getElementById("n-all").textContent = jobs.length;
-  document.getElementById("n-new").textContent = jobs.filter(function (j) { return j.isNew; }).length;
-  document.getElementById("n-soon").textContent = jobs.filter(function (j) { return j.soon; }).length;
+
+  var REGIONS = { domestic: "국내", overseas: "해외" };
+  jobs.forEach(function (j) { j.region = j.region === "overseas" ? "overseas" : "domestic"; });
+  var groups = (data.groups || []).filter(function (g) { return g.region === "overseas"; });
+  var links = data.links || [];
 
   var instSel = document.getElementById("inst");
-  var counts = {};
-  jobs.forEach(function (j) { counts[j.inst] = (counts[j.inst] || 0) + 1; });
-  Object.keys(counts).sort(function (a, b) { return a.localeCompare(b, "ko"); }).forEach(function (name) {
-    var o = document.createElement("option");
-    o.value = name;
-    o.textContent = name + " (" + counts[name] + ")";
-    instSel.appendChild(o);
-  });
-
-  var state = { q: "", view: "all", inst: "", sort: "deadline" };
-  var list = document.getElementById("list");
+  var state = { region: location.hash === "#overseas" ? "overseas" : "domestic", q: "", view: "all", inst: "", sort: "deadline" };
+  var results = document.getElementById("results");
   var countEl = document.getElementById("count");
 
   function el(tag, cls, text) {
@@ -286,9 +311,63 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
     return li;
   }
 
-  function render() {
+  function ledger(list) {
+    var ol = el("ol", "ledger");
+    list.forEach(function (j) { ol.appendChild(row(j)); });
+    return ol;
+  }
+
+  function linkBlock(items, heading) {
+    var box = el("div", "links");
+    box.appendChild(el("h3", null, heading));
+    var ul = el("ul");
+    items.forEach(function (l) {
+      var li = el("li");
+      var a = el("a", null, l.name);
+      a.href = l.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      li.appendChild(a);
+      if (l.note) li.appendChild(el("span", null, l.note));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
+
+  function inRegion(j) { return j.region === state.region; }
+  function regionJobs() { return jobs.filter(inRegion); }
+
+  function fillInstitutions() {
+    var counts = {};
+    regionJobs().forEach(function (j) { counts[j.inst] = (counts[j.inst] || 0) + 1; });
+    instSel.innerHTML = "";
+    var all = el("option", null, "모든 기관");
+    all.value = "";
+    instSel.appendChild(all);
+    Object.keys(counts).sort(function (a, b) { return a.localeCompare(b, "ko"); }).forEach(function (name) {
+      var o = el("option", null, name + " (" + counts[name] + ")");
+      o.value = name;
+      instSel.appendChild(o);
+    });
+    instSel.value = state.inst;
+  }
+
+  function updateCounts() {
+    var rj = regionJobs();
+    document.getElementById("n-all").textContent = rj.length;
+    document.getElementById("n-new").textContent = rj.filter(function (j) { return j.isNew; }).length;
+    document.getElementById("n-soon").textContent = rj.filter(function (j) { return j.soon; }).length;
+    document.getElementById("n-domestic").textContent = jobs.filter(function (j) { return j.region === "domestic"; }).length;
+    document.getElementById("n-overseas").textContent = jobs.filter(function (j) { return j.region === "overseas"; }).length;
+    document.querySelectorAll(".regions button").forEach(function (b) {
+      b.setAttribute("aria-selected", String(b.dataset.region === state.region));
+    });
+  }
+
+  function filtered() {
     var q = state.q.trim().toLowerCase();
-    var shown = jobs.filter(function (j) {
+    var shown = regionJobs().filter(function (j) {
       if (state.view === "new" && !j.isNew) return false;
       if (state.view === "soon" && !j.soon) return false;
       if (state.inst && j.inst !== state.inst) return false;
@@ -303,28 +382,72 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
       var la = a.left === null ? 9999 : a.left, lb = b.left === null ? 9999 : b.left;
       return la - lb || a.inst.localeCompare(b.inst, "ko");
     });
-
-    list.innerHTML = "";
-    countEl.textContent = shown.length === jobs.length ? "" : jobs.length + "건 중 " + shown.length + "건";
-    if (!shown.length) {
-      var e = el("li", "empty");
-      e.appendChild(el("p", null, jobs.length
-        ? "조건에 맞는 공고가 없습니다. 검색어를 지우거나 다른 기관을 골라 보세요."
-        : "지금 접수 중인 공고가 없습니다. 새 공고가 올라오면 여기에 표시됩니다."));
-      if (jobs.length) {
-        var b = el("button", null, "조건 지우기");
-        b.type = "button";
-        b.addEventListener("click", reset);
-        e.appendChild(b);
-      }
-      list.appendChild(e);
-      return;
-    }
-    var frag = document.createDocumentFragment();
-    shown.forEach(function (j) { frag.appendChild(row(j)); });
-    list.appendChild(frag);
+    return shown;
   }
 
+  function emptyNote(total) {
+    var e = el("div", "empty");
+    e.appendChild(el("p", null, total
+      ? "조건에 맞는 공고가 없습니다. 검색어를 지우거나 다른 기관을 골라 보세요."
+      : "지금 접수 중인 공고가 없습니다. 새 공고가 올라오면 여기에 표시됩니다."));
+    if (total) {
+      var b = el("button", null, "조건 지우기");
+      b.type = "button";
+      b.addEventListener("click", reset);
+      e.appendChild(b);
+    }
+    return e;
+  }
+
+  function render() {
+    updateCounts();
+    var total = regionJobs().length;
+    var shown = filtered();
+    var filtering = !!(state.q.trim() || state.view !== "all" || state.inst);
+    results.innerHTML = "";
+    countEl.textContent = filtering ? total + "건 중 " + shown.length + "건" : "";
+    results.setAttribute("aria-labelledby", "tab-" + state.region);
+
+    if (state.region === "domestic") {
+      results.appendChild(shown.length ? ledger(shown) : emptyNote(total));
+      var dl = links.filter(function (l) { return (l.region || "domestic") === "domestic"; });
+      if (dl.length && !filtering) {
+        var box = linkBlock(dl, "자동으로 모으지 못하는 곳");
+        box.classList.add("domestic-links");
+        results.appendChild(box);
+      }
+      return;
+    }
+
+    if (filtering && !shown.length) {
+      results.appendChild(emptyNote(total));
+      return;
+    }
+    var names = groups.map(function (g) { return g.name; });
+    var rest = shown.filter(function (j) { return names.indexOf(j.group) === -1; });
+    var all = groups.concat(rest.length ? [{ name: "그 밖의 공고", note: "" }] : []);
+    all.forEach(function (g) {
+      var mine = g.name === "그 밖의 공고" ? rest : shown.filter(function (j) { return j.group === g.name; });
+      var gl = links.filter(function (l) { return l.region === "overseas" && l.group === g.name; });
+      if (filtering && !mine.length) return;
+      var sec = el("section", "group");
+      sec.appendChild(el("h2", null, g.name));
+      if (g.note) sec.appendChild(el("p", "gnote", g.note));
+      sec.appendChild(mine.length ? ledger(mine) : el("p", "gempty", "지금 접수 중인 공고는 없어요."));
+      if (gl.length && !filtering) sec.appendChild(linkBlock(gl, "직접 확인할 곳"));
+      results.appendChild(sec);
+    });
+  }
+
+  function setRegion(r, fromHash) {
+    state.region = r;
+    state.inst = "";
+    if (!fromHash && location.hash !== "#" + r) {
+      try { history.replaceState(null, "", "#" + r); } catch (e) { location.hash = r; }
+    }
+    fillInstitutions();
+    render();
+  }
   function setView(v) {
     state.view = v;
     document.querySelectorAll(".seg button").forEach(function (b) {
@@ -339,12 +462,20 @@ footer { margin-top: 40px; font-size: 13px; color: var(--muted); max-width: 42em
     setView("all");
   }
 
+  document.querySelectorAll(".regions button").forEach(function (b) {
+    b.addEventListener("click", function () { setRegion(b.dataset.region); });
+  });
+  window.addEventListener("hashchange", function () {
+    var r = location.hash === "#overseas" ? "overseas" : "domestic";
+    if (r !== state.region) setRegion(r, true);
+  });
   document.getElementById("q").addEventListener("input", function (e) { state.q = e.target.value; render(); });
   instSel.addEventListener("change", function (e) { state.inst = e.target.value; render(); });
   document.getElementById("sort").addEventListener("change", function (e) { state.sort = e.target.value; render(); });
   document.querySelectorAll(".seg button").forEach(function (b) {
     b.addEventListener("click", function () { setView(b.dataset.view); });
   });
+  fillInstitutions();
   render();
 })();
 </script>
